@@ -1209,12 +1209,28 @@ function routeSheet({ short, dir, at, full, bus, every, day, on }, clockNow) {
     // Its stops as the line above has them: the key ones, the rest folded, on a rail in that route's colour; dimmed,
     // being the run after this one.
     const to = D.routes[sw.to], toInk = dark() ? lift('#' + to.color) : sinkLine('#' + to.color), nseq = ns.map(x => x[1]);
-    const carryRows = ntr ? foldRows(ns.map(([m, si]) => { const n = { min: m, r: sw.to, dir: ntr.dir, si, trip: nti, day: 0, ymd: clockNow.ymd, req: onRequest(si, sw.to, ntr.dir) }; return { si, k: ntr.dir, bus: [], n, row: routeRow(si, sw.to, n, clockNow, { ring: 0 }) }; }), sw.to, nseq) : [];
+    const carry = ntr ? ns.map(([m, si]) => { const n = { min: m, r: sw.to, dir: ntr.dir, si, trip: nti, day: 0, ymd: clockNow.ymd, req: onRequest(si, sw.to, ntr.dir) }; return { si, k: ntr.dir, bus: [], n, row: routeRow(si, sw.to, n, clockNow, { ring: 0 }) }; }) : [];
+    // And back: the run after that one this route's again, straight on (the 45 minutes of staysOn), its foot the jog at
+    // the top turned round, the other route's rail stepping back into this one's, a tap to the day's runs. The user, of
+    // a Saturday's 9 out as the 1 and back: 'it should end with the same little tail that it begins with'. Then the
+    // other route's run between is one fold (a second opinion): out, one row, back, as the top comes in. Back on a
+    // third route, or out of service, the foot as before: that route's stops, where a rider staying on ends up.
+    const n2 = ntr ? nextTrip(nti, clockNow.ymd) : undefined, r2 = n2 !== undefined ? tripRoute(n2) : null, s2 = r2 ? tripStops(n2) : [];
+    const back = r2 && s2.length && familyKey(r2.r) === familyKey(ri) && staysOn(nti, n2) ? { r: r2.r, min: s2[0][0], si: s2[0][1] } : null;
+    let carryRows;
+    if (back && carry.length > 1) {
+      const ids = carry.map(x => sw.to + '/' + x.k + '/' + x.si), a = clock(carry[0].n.min), b = clock(carry[carry.length - 1].n.min);
+      const span = a.h + (a.ap !== b.ap ? ' ' + a.ap : '') + '–' + b.h + (b.ap ? ' ' + b.ap : '');
+      carryRows = html`<details class="rs-fold" data-stops="${ids.join(' ')}"${ids.some(k => openFolds.has(k)) ? html.raw(' open') : ''}><summary class="rs-foldsum"><span>${carry.length} stops · ${span}</span>${icon('down', 16)}</summary>${carry.map(x => x.row)}</details>`;
+    } else carryRows = foldRows(carry, sw.to, nseq);
+    // Where it's back from, only somewhere the list doesn't start (the 9's is the Transit Center, its first row).
+    const home = back && !(back.si === seq[0] || (stop(back.si).hub && stop(seq[0]).hub)) ? ` from ${endName(back.si)}` : '';
+    const backRow = back ? html`<a class="section onward jog jog-back"${html.raw(` style="--rc:${ink};--rc2:${toInk}"`)} href="#/map/route/${encodeURIComponent(short)}?day=1"><span>Back on ${routeName(back.r)} at ${clockText(back.min)}${home}</span>${badge(back.r, 24)}</a>` : '';
     // The seam drawn as the bus runs it (the user's block-strip mockup): this route's rail carried on down through the
     // line that says it, a step sideways, and on in the next route's colour; the step stands in for the swap icon.
     swapOut = ntr && ntr.r === sw.to && ns.length && staysOn(run.ti, nti)
       ? html`<div class="section onward jog"${html.raw(` style="--rc:${ink};--rc2:${toInk}"`)}><span>This bus becomes ${routeName(sw.to)} at ${clockText(ns[0][0])}</span>${html.raw(routeBadgeLink(sw.to, ns[0][1], 24, ntr.dir))}</div>
-        <div class="list rs-list line rs-carry"${html.raw(` style="--rc:${toInk}"`)}>${carryRows}</div>`
+        <div class="list rs-list line rs-carry${back ? ' into' : ''}"${html.raw(` style="--rc:${toInk}"`)}>${carryRows}</div>${backRow}`
       : '';   // its last run today, or none left: nothing becomes anything
   }
   // Its next bus still out on another route, by the feed: the jog in at the top, in place of the note or 'ran this route'.

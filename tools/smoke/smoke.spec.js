@@ -255,9 +255,17 @@ test('a Saturday route whose bus is another route\'s too carries its line on int
   });
   test.skip(!pick, 'no bus swaps routes that Saturday');
   await go(page, '#/map/route/' + encodeURIComponent(pick.short) + '?day=0');
-  const on = page.locator('.section.onward').filter({ visible: true });
+  const on = page.locator('.section.onward:not(.jog-back)').filter({ visible: true });
   await expect(on).toHaveCount(1);
   await expect(on).toContainText('This bus becomes ' + pick.to + ' at ');
+  // And back, where the run after that one is this route's again (a Saturday's 9 out as the 1 and back at the Center):
+  // the top's jog turned round, a tap to the day's runs, the other route's run between it one fold.
+  const back = page.locator('.jog-back').filter({ visible: true });
+  if (await back.count()) {
+    await expect(back).toContainText(/^Back on .+ at \d/);
+    await expect(back).toHaveAttribute('href', '#/map/route/' + encodeURIComponent(pick.short) + '?day=1');
+    await expect(page.locator('.rs-carry.into > details.rs-fold').filter({ visible: true })).toHaveCount(1);
+  }
   const carry = page.locator('.rs-carry').filter({ visible: true });
   expect(await carry.locator('.croute').count()).toBeGreaterThan(3);   // the next route's stops, after this one's
   // The seam drawn, not an icon: this route's rail on through the line that says it, a step over, the carry's rail
@@ -277,7 +285,7 @@ test('a Saturday route whose bus is another route\'s too carries its line on int
   await page.reload();
   await go(page, '#/map/route/' + encodeURIComponent(pick.short));
   await expect(page.locator('.rs-list').filter({ visible: true }).first()).toBeVisible();
-  await expect(page.locator('.section.onward, .rs-carry')).toHaveCount(0);
+  await expect(page.locator('.section.onward, .rs-carry, .jog-back')).toHaveCount(0);
 });
 
 test('the Transit Center\'s day: every bus a column, opened at now, a run a tap into its stops, a head a way to its route\'s day', async ({ page }) => {
