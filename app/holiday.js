@@ -5,7 +5,7 @@
 import { D, holidayOn, agencyRuns } from './data.js';
 import { now, dayFrom, dayDiff, dayName, fmtDay, clockText } from './time.js';
 import { html } from './ui.js';
-import { DECO, DAY_ART, FLAKES } from './views/holiday-art.js';
+import { DECO, DAY_ART, FLAKES, PILE, SLEIGH, dropped } from './views/holiday-art.js';
 
 /** The fourth Thursday of November in a year, as 'yyyymmdd'. */
 function thanksgiving(year) {
@@ -24,11 +24,18 @@ export function holidaySeason(clockNow = now()) {
 }
 /** What Christmas has put up by a day, a week at a time, as a list for app.css's [data-xmas~="…"]: the lights over
  *  the map from the 1st, snow on the Center's roofs and bays from the 8th, its tree and the buses' wreaths from the
- *  15th, presents under the tree from the 22nd. '' out of the season. */
+ *  15th, presents under the tree from the 22nd, and on Christmas Eve, all day, Santa on the map ('santa': flySanta).
+ *  '' out of the season. */
 export function xmasStage(clockNow = now()) {
   if (holidaySeason(clockNow) !== 'christmas') return '';
   const d = +clockNow.ymd.slice(6);
-  return ['lights', d >= 8 && 'snow', d >= 15 && 'tree', d >= 22 && 'gifts'].filter(Boolean).join(' ');
+  return ['lights', d >= 8 && 'snow', d >= 15 && 'tree', d >= 22 && 'gifts', d === 24 && 'santa'].filter(Boolean).join(' ');
+}
+/** How many presents are along the bottom of the map on a day (views/holiday-art.js PILE): one more each day of
+ *  Christmas's season, the day of the month, so 24 on Christmas Eve and the 25th and 26th the same; 0 out of it. A
+ *  season starting after the 1st (Thanksgiving's week running into December) starts at its own day's number. */
+export function xmasGifts(clockNow = now()) {
+  return holidaySeason(clockNow) === 'christmas' ? Math.min(24, +clockNow.ymd.slice(6)) : 0;
 }
 
 /** The day itself, the agency's buses off and its timetable naming the day: 'thanksgiving' or 'christmas', else null.
@@ -73,10 +80,80 @@ export function dress(clockNow = now()) {
   if (!f) { f = document.createElement('div'); f.id = 'snow-deco'; f.setAttribute('aria-hidden', 'true'); f.innerHTML = FLAKES; m.append(f); }
   let d = document.getElementById('hol-deco');
   if (!k) { if (d) d.remove(); return; }
-  if (d && d.dataset.s === k) return;
-  if (!d) { d = document.createElement('div'); d.id = 'hol-deco'; d.setAttribute('aria-hidden', 'true'); m.insertBefore(d, f); }   // under the snow
-  d.dataset.s = k;
-  d.innerHTML = DECO[k];
+  if (!d || d.dataset.s !== k) {
+    if (!d) {
+      d = document.createElement('div'); d.id = 'hol-deco'; d.setAttribute('aria-hidden', 'true'); m.insertBefore(d, f);   // under the snow
+      d.addEventListener('click', e => { const b = e.target.closest('.hol-santa'); if (b) flySanta(b); });
+    }
+    d.dataset.s = k;
+    d.innerHTML = DECO[k] + (k === 'christmas' ? PILE + `<button type="button" class="hol-santa" tabindex="-1" title="Santa">${SLEIGH}</button>` : '');
+  }
+  const pile = d.querySelector('.hol-pile'), n = String(xmasGifts(clockNow));
+  if (pile && pile.dataset.n !== n) { pile.dataset.n = n; [...pile.children].forEach((g, i) => { g.hidden = i >= +n; }); }
+}
+
+// ---- Santa on Christmas Eve (the coworker: 'santa claus flying around on christmas eve'; Aaron: 'a little icon you
+// click that makes him fly around and spray presents everywhere', 'he's specifically looking at the desktop app').
+// All day on the 24th his sleigh waits in a corner of the map (app.css .hol-santa: where the map's own buttons
+// aren't). A tap, and he takes off from there, climbs and crosses the map, turns off its far side and crosses back
+// higher up, gone off the near side, presents falling from his sack all the way, each landing on the map's bottom
+// edge and fading; then his sleigh's back in its corner. Nothing moves till it's tapped, a tap while he's out does
+// nothing, and with reduced motion he isn't there (app.css). Over the map, under its buttons, search and card, and
+// the presents never take a tap; all of it gone when he's done.
+const SW = 100, SH = 42;   // his size in flight, the drawing's own
+const smooth = t => t * t * (3 - 2 * t);
+function flySanta(btn) {
+  const box = btn.parentElement;
+  if (btn.classList.contains('away') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const W = box.clientWidth, H = box.clientHeight, o = box.getBoundingClientRect(), b = btn.getBoundingClientRect();
+  const x0 = b.left - o.left + b.width / 2, y0 = b.top - o.top + b.height / 2, dir = x0 < W / 2 ? 1 : -1;
+  const near = dir > 0 ? -SW : W + SW, far = dir > 0 ? W + SW : -SW;
+  const yA = Math.max(110, H * 0.34), yB = Math.max(90, H * 0.18);   // his height going across, and coming back
+  const leg = Math.min(4200, Math.max(3200, (W + 2 * SW) / 0.32));   // each crossing, about 320 px a second, a phone's no quicker than 3.2 s
+  // Where he is at a time into his flight (ms), and which way he faces: out from the button, climbing as he goes,
+  // a gentle rise and fall; then back across, higher.
+  const at = t => {
+    if (t < leg) { const u = t / leg, c = u < 0.4 ? smooth(u / 0.4) : 1; return [x0 + (far - x0) * u, y0 + (yA - y0) * c + Math.sin(u * Math.PI * 3) * 14 * c, dir]; }
+    const u = Math.min(1, (t - leg) / leg); return [far + (near - far) * u, yB + Math.sin(u * Math.PI * 2.5) * 16, -dir];
+  };
+  const s = document.createElement('div');
+  s.className = 'hol-flight'; s.innerHTML = SLEIGH; box.append(s);
+  btn.classList.add('away');
+  const drops = [];
+  let t0 = null, last = null, nextDrop = 0, n = 0;
+  const frame = ts => {
+    if (!box.isConnected) return;
+    if (t0 === null) t0 = last = ts;
+    const t = ts - t0, dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+    // The map's box changed under him (the Map tab or a page beside it, a phone turned, a window resized): his flight's
+    // over, his presents gone, his sleigh back, rather than him turning round in sight or presents landing mid-map.
+    if (box.clientWidth !== W || box.clientHeight !== H) { s.remove(); drops.forEach(p => p.el.remove()); btn.classList.remove('away'); return; }
+    const flying = t < 2 * leg;
+    if (flying) {
+      const [x, y, f] = at(t), [x2, y2] = at(t + 30), a = Math.max(-28, Math.min(28, Math.atan2(y2 - y, Math.abs(x2 - x)) * 180 / Math.PI));
+      s.style.transform = `translate(${x - SW / 2}px, ${y - SH / 2}px) scaleX(${f}) rotate(${a}deg)`;
+      // a present from his sack (behind him) every so often while he's over the map
+      if (t >= nextDrop && x > 0 && x < W) {
+        nextDrop = t + 120 + Math.random() * 90;
+        const el = document.createElement('i');
+        el.className = 'hol-drop'; el.innerHTML = dropped(n++); box.append(el);
+        drops.push({ el, x: x - 30 * f, y: y - 6, vx: (x2 - x) / 0.03 * 0.2 + (Math.random() - 0.5) * 120, vy: -40 - Math.random() * 80, r: 0, vr: (Math.random() - 0.5) * 400, land: null });
+      }
+    } else if (s.isConnected) { s.remove(); btn.classList.remove('away'); }
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const p = drops[i], floor = H - 14;
+      if (p.land === null) {
+        p.vy += 800 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+        if (p.y >= floor) { p.y = floor; p.land = t; p.r = Math.round(p.r / 90) * 90 + (Math.random() - 0.5) * 16; }   // down on a side, near enough
+      }
+      const fade = p.land === null ? 1 : Math.max(0, 1 - (t - p.land - 900) / 700);
+      p.el.style.transform = `translate(${p.x - 8}px, ${p.y - 8}px) rotate(${p.r}deg)`;
+      p.el.style.opacity = Math.min(1, fade);
+      if (fade <= 0 || p.y > H + 40) { p.el.remove(); drops.splice(i, 1); }
+    }
+    if (flying || drops.length) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 
 // ---- Real snow (Aaron: 'track real snow weather all of december just for fun', 'use my relay, or we could use nws';

@@ -2543,6 +2543,42 @@ test('Christmas builds up through December, a week at a time: the lights, then s
   expect(await page.locator('.maplibregl-marker.hol-treemark').evaluate(e => getComputedStyle(e).pointerEvents)).toBe('none');
 });
 
+test('Christmas presents along the map\'s bottom, one more a day; on Christmas Eve Santa, who flies on a tap, drops presents and leaves nothing behind', async ({ page }) => {
+  // Aaron's coworker: 'add little things each day up til christmas' and 'santa claus flying around on christmas eve';
+  // Aaron: 'presents in the corners and then along the bottom, a little at a time ... just with a day check', and 'a
+  // little icon you click that makes him fly around and spray presents everywhere' (the coworker's on a desktop). The
+  // 3rd, three presents, no Santa; Christmas Eve, all 24 and Santa's sleigh in the map's free corner; the presents never
+  // a tap's. A tap: he flies, presents fall, and when he's done nothing's left but his sleigh, back in its corner. With
+  // reduced motion he isn't there.
+  const { christmas: y } = await holidays(page);
+  const look = () => page.evaluate(() => ({ gifts: document.querySelectorAll('#hol-deco .hol-g:not([hidden])').length, santa: !!document.querySelector('.hol-santa') && getComputedStyle(document.querySelector('.hol-santa')).display !== 'none' }));
+  await page.clock.setFixedTime(noon(y + '-12-03'));
+  await open(page, '#/map');
+  await mapReady(page);
+  await expect.poll(look).toEqual({ gifts: 3, santa: false });
+  await page.clock.setFixedTime(noon(y + '-12-24'));
+  await page.goto('about:blank');
+  await open(page, '#/map');
+  await mapReady(page);
+  await expect.poll(look).toEqual({ gifts: 24, santa: true });
+  await tapsThrough(page, page.locator('#hol-deco .hol-pile'));
+  const santa = page.locator('.hol-santa');
+  const sb = await santa.boundingBox(), mb = await page.locator('#map').boundingBox();
+  expect(sb.y + sb.height).toBeLessThanOrEqual(mb.y + mb.height);   // on the map, in sight
+  expect(await page.evaluate(({ x, y, width: w, height: h }) => !!document.elementFromPoint(x + w / 2, y + h / 2)?.closest('.hol-santa'), sb)).toBe(true);   // and nothing over it
+  await santa.click();
+  await expect(page.locator('.hol-flight')).toHaveCount(1);
+  await expect(santa).toHaveClass(/away/);
+  await expect.poll(() => page.locator('.hol-drop').count()).toBeGreaterThan(3);
+  expect(await page.locator('.hol-drop').first().evaluate(e => getComputedStyle(e).pointerEvents)).toBe('none');
+  await santa.dispatchEvent('click');   // a tap while he's out does nothing
+  await expect(page.locator('.hol-flight')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('.hol-flight, .hol-drop').length), { timeout: 20_000 }).toBe(0);
+  await expect(santa).not.toHaveClass(/away/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(look).toEqual({ gifts: 24, santa: false });
+});
+
 test('Christmas\'s tree at the Center stands clear of every bay\'s badge, between the 7\'s and the 9\'s', async ({ page }, info) => {
   // It stood on the 9's badge, its snow run into the badge's cap. At the Center on a phone, and on a wide screen at
   // the Center's zooms, its box is on no badge's, west of the 9's and east of the 7's.

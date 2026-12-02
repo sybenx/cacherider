@@ -1491,7 +1491,7 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 #hol-deco .hol-garland { top: 44px; }   /* its twine (16 down its stretch) along the box's bottom edge */
 #hol-deco .hol-lights { top: 56px; }   /* where its wire's hung (10 down its stretch) 6 under the box, as sketched */
 @media (min-width: 840px) {
-  #body:not(.map-open) #hol-deco { left: 420px; } :root[data-panel="right"] #body:not(.map-open) #hol-deco { left: 0; right: 420px; }
+  #body:not(.map-open) #hol-deco { left: var(--side-w, 420px); } :root[data-panel="right"] #body:not(.map-open) #hol-deco { left: 0; right: var(--side-w, 420px); }
   #hol-deco .hol-garland { top: -14px; } #hol-deco .hol-lights { top: -4px; }
 }
 /* Christmas's bulbs: in the light theme only a soft glow, the dark theme's halos as sketched; each a slow twinkle on
@@ -1515,7 +1515,7 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 :root[data-snowing="heavy"] .hol-flake { opacity: var(--o); }
 #body.pk-on #snow-deco { display: none; }
 /* beside the panel on a wide screen; the Map tab, its panel put away, the whole map's width */
-@media (min-width: 840px) { #body:not(.map-open) #snow-deco { left: 420px; } :root[data-panel="right"] #body:not(.map-open) #snow-deco { left: 0; right: 420px; } }
+@media (min-width: 840px) { #body:not(.map-open) #snow-deco { left: var(--side-w, 420px); } :root[data-panel="right"] #body:not(.map-open) #snow-deco { left: 0; right: var(--side-w, 420px); } }
 #snow-deco .hol-flakes { position: absolute; inset: 0; }
 /* How hard it's snowing (data-snowing: light, moderate, heavy) is how many flakes: 14, 26 or all 44. Where they
    fall is the same whatever the snow (Aaron: 'no matter what the snow intensity, it should fade at the same rate.
@@ -1547,6 +1547,30 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 .hbay .b { position: relative; }
 :root[data-xmas~="snow"] .hbay .hol-cap { display: block; position: absolute; left: -1px; top: -4px; width: calc(100% + 2px); height: 7px; pointer-events: none; }
 .maplibregl-marker.hol-treemark { z-index: 0; pointer-events: none; }
+/* December's presents along the bottom of the map (holiday.js xmasGifts, views/holiday-art.js PILE): one more each day,
+   the piles growing from both bottom corners along the bottom edge, under the map's buttons, never taking a tap. The
+   corner with the map's credit (a phone's bottom left, a wide screen's bottom right, or left with the page on the
+   right) starts its pile past the credit's ⓘ, not under it. */
+#hol-deco .hol-pile { position: absolute; left: 40px; right: 0; bottom: 0; height: 40px; }
+@media (min-width: 840px) { #hol-deco .hol-pile { left: 0; right: 40px; } [data-panel="right"] #hol-deco .hol-pile { left: 40px; right: 0; } }
+.hol-g { position: absolute; display: block; line-height: 0; filter: drop-shadow(0 1px 1px rgba(0,0,0,.28)); }
+.hol-g[hidden] { display: none; }
+.hol-g svg { display: block; overflow: visible; }
+/* Santa on Christmas Eve (holiday.js flySanta): his sleigh on a chip like the map's own buttons, in the corner they
+   leave free: a wide screen's bottom left beside the page (bottom right with the page on the right), over the
+   presents; a phone's over its own two buttons on the right. Taken off while he's out; with reduced motion, not
+   there. In flight, he and his presents over the map, never taking a tap. */
+.hol-santa { display: none; position: absolute; left: 12px; bottom: 46px; width: 84px; height: 46px; padding: 5px 6px; border: 0; border-radius: var(--radius-md); background: var(--color-bg); box-shadow: var(--shadow-md); pointer-events: auto; cursor: pointer; transition: opacity .25s; }
+.hol-santa svg { display: block; width: 100%; height: 100%; }
+:root[data-xmas~="santa"] .hol-santa { display: block; }
+.hol-santa.away { opacity: 0; pointer-events: none; }
+@media (min-width: 840px) { [data-panel="right"] .hol-santa { left: auto; right: 12px; } }
+@media (max-width: 839px) { .hol-santa { left: auto; right: 10px; bottom: 128px; } }
+@media (prefers-reduced-motion: reduce) { :root[data-xmas~="santa"] .hol-santa { display: none; } }
+.hol-flight { position: absolute; left: 0; top: 0; width: 100px; height: 42px; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
+.hol-flight svg { display: block; width: 100%; height: 100%; }
+:root[data-theme="dark"] :is(.hol-santa, .hol-flight) svg { filter: drop-shadow(0 0 .7px rgba(255,255,255,.75)) drop-shadow(0 0 .7px rgba(255,255,255,.5)); }   /* the reindeer's browns lost on the dark otherwise */
+.hol-drop { position: absolute; left: 0; top: 0; line-height: 0; pointer-events: none; will-change: transform, opacity; filter: drop-shadow(0 1px 1px rgba(0,0,0,.28)); }
 .hol-tree { width: 27px; height: 29px; display: block; }
 .hol-tree.hol-gifts { width: 46px; }   /* drawn wider, at the tree's scale */
 

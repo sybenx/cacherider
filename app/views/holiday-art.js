@@ -166,3 +166,66 @@ export const FLAKES = '<div class="hol-flakes">' + Array.from({ length: 44 }, ()
   const size = (3 + r() * 3.5).toFixed(1), fall = (6 + r() * 7).toFixed(1), x = (r() * 100).toFixed(1), drift = Math.round(-30 + r() * 60), sway = (2.5 + r() * 3).toFixed(1);
   return `<i class="hol-flake" style="left:${x}%;--s:${size}px;--f:${fall}s;--w:-${(r() * +fall).toFixed(1)}s;--dx:${drift}px;--sw:${sway}s;--o:${(.6 + r() * .4).toFixed(2)}"><b></b></i>`;
 }).join('') + '</div>';
+
+// ---- December's presents along the bottom of the map (Aaron's coworker: 'add little things each day up til
+// christmas'; Aaron: 'add presents in the corners and then along the bottom, a little at a time ... just with a day
+// check'): one more each day of the season, the 1st's in the bottom left corner, the 2nd's in the bottom right, and so
+// on, each corner's pile growing along the bottom towards the middle, a small one now and then set on two below it;
+// 24 by Christmas Eve, the 25th and 26th the same. All 24 drawn every time, holiday.js hiding those not come yet
+// (xmasGifts). Each its own wrapping and ribbon, the same every year; under the map's buttons, never taking a tap.
+const WRAP = [['#e2453c', '#fff'], ['#ffd166', '#c62f2a'], ['#6cb8ff', '#fff'], ['#3f9a58', '#ffd166'], ['#f4f1ea', '#e2453c'], ['#9b6ad6', '#fff']];
+/** A wrapped present, w by h, its bow 4 over its top. */
+const present = (w, h, [box, rib]) => `<svg viewBox="0 -4 ${w} ${h + 4}" width="${w}" height="${h + 4}" aria-hidden="true"><rect y="0" width="${w}" height="${h}" rx="1.2" fill="${box}"/><rect x="${w / 2 - 1.2}" width="2.4" height="${h}" fill="${rib}"/><rect y="${h / 2 - 1.2}" width="${w}" height="2.4" fill="${rib}"/><path d="M${w / 2} 0c-2.6-4-6-2.6-4 0ZM${w / 2} 0c2.6-4 6-2.6 4 0Z" fill="${rib}" stroke="${rib}" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+const pr = seeded(1224);
+/** One corner's twelve, in the order they come: two along the bottom, then a small one on those two, and on, each
+ *  `at` its distance in from the map's side, `up` from its bottom. */
+const corner = () => {
+  const out = [];
+  let x = 6;
+  for (let k = 0; k < 4; k++) {
+    const a = { w: 16 + Math.round(pr() * 6), h: 13 + Math.round(pr() * 6) }, b = { w: 15 + Math.round(pr() * 6), h: 13 + Math.round(pr() * 6) };
+    a.at = x; b.at = x + a.w + 2;
+    const t = { w: 12 + Math.round(pr() * 3), h: 10 + Math.round(pr() * 3) };
+    t.at = Math.round(a.at + (a.w + 2 + b.w) / 2 - t.w / 2); t.up = 2 + Math.min(a.h, b.h);
+    a.up = b.up = 2;
+    out.push(a, b, t);
+    x = b.at + b.w + 5;
+  }
+  return out;
+};
+const LEFT = corner(), RIGHT = corner();
+export const PILE = '<div class="hol-pile">' + LEFT.flatMap((g, i) => [['left', g, i], ['right', RIGHT[i], i + 3]]).map(([side, g, k]) =>
+  `<i class="hol-g" style="${side}:${g.at}px;bottom:${g.up}px">${present(g.w, g.h, WRAP[k % WRAP.length])}</i>`).join('') + '</div>';
+/** A present for Santa to drop (holiday.js), its wrapping by number. */
+export const dropped = n => present(12 + (n % 3) * 2, 10 + (n % 2) * 3, WRAP[n % WRAP.length]);
+
+// ---- Santa on Christmas Eve (the coworker: 'santa claus flying around on christmas eve'; Aaron: 'a little icon you
+// click that makes him fly around and spray presents everywhere'). Santa in his red sleigh, a sack of presents behind
+// him, one reindeer with a red nose pulling, facing right (holiday.js turns him round to fly left). 100 by 42. The
+// same drawing is the button on the map and the Santa who flies.
+export const SLEIGH = `<svg class="hol-sleigh" viewBox="0 0 100 42" aria-hidden="true">
+<path d="M47 25C56 23 63 23 70 22" stroke="#d9a03a" stroke-width="1.2" fill="none"/>
+<g stroke="#6b4a2b" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M83 25L89 30 94 29"/><path d="M80 26L84 32 88 33"/><path d="M71 25L64 29 60 27"/><path d="M73 26L68 32 64 33"/></g>
+<ellipse cx="76" cy="22" rx="11" ry="6" fill="#8b5a33"/>
+<path d="M66 19c-3-2-4 0-3 2" stroke="#f4f1ea" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M82 20C84 15 86 12 88 10L92 12C90 15 88 19 86 23Z" fill="#8b5a33"/>
+<ellipse cx="91" cy="11" rx="5.2" ry="3.4" transform="rotate(-18 91 11)" fill="#9a6640"/>
+<circle cx="96" cy="10" r="2" fill="#e2453c"/><circle cx="96" cy="10" r="3.6" fill="#ff5a4e" opacity=".3"/>
+<circle cx="90.6" cy="9.4" r=".9" fill="#2a1d14"/>
+<g stroke="#6b4a2b" stroke-width="1.3" stroke-linecap="round" fill="none"><path d="M88 8L85 2M86.4 5L83 4.6M85.6 3.4L86.6 .8"/><path d="M90 7.6L91 1.4M90.6 4L93.4 2.6M91 2.4L89.4 .4"/></g>
+<path d="M86.6 9.4l-3 -1.6 1.2 2.6z" fill="#7a4d2c"/>
+<path d="M33 14C29 12 23 13 21 18L26 20Z" fill="#8a6a43"/>
+<path d="M8 22C6 14 10 8 16 8C22 8 24 14 22 22Z" fill="#8a6a43"/><path d="M12 9.6C13 7 17 7 18 9.4" stroke="#6e5232" stroke-width="1.4" fill="none"/>
+<rect x="9" y="4" width="7" height="6" rx="1" fill="#e2453c"/><rect x="12" y="4" width="1.4" height="6" fill="#fff"/>
+<rect x="15" y="2" width="6" height="7" rx="1" fill="#3f9a58"/><rect x="17.3" y="2" width="1.4" height="7" fill="#ffd166"/>
+<path d="M24 22C23 15 26 12 31 12C36 12 39 15 38 22Z" fill="#d6362e"/>
+<path d="M36 17C40 18 43 20 45 23" stroke="#d6362e" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="45.4" cy="23.4" r="1.8" fill="#2a2a2e"/>
+<circle cx="32.4" cy="8.6" r="4.2" fill="#f4c7a1"/>
+<path d="M28.6 9C28 15 31 18 33.4 18C36 18 38 15 36.8 9.6C35.6 11.4 33 12 30.6 10.6Z" fill="#fff"/>
+<circle cx="33.8" cy="7.6" r=".7" fill="#2a1d14"/><circle cx="36.2" cy="9" r="1.1" fill="#f0a39a"/>
+<path d="M28 6C28 1 34 -1 38 3L41 7 37 6C35 5 31 5 28 6Z" fill="#d6362e"/><rect x="27.4" y="4.8" width="9.4" height="2.4" rx="1.2" fill="#fff"/><circle cx="41" cy="7.4" r="1.9" fill="#fff"/>
+<path d="M5 20H40C45 20 47 17 46 13C50 14 51 20 49 25C47 30 43 32 38 32H11C7 32 5 30 5 27Z" fill="#c62f2a"/>
+<path d="M5 20H40C45 20 47 17 46 13" stroke="#ffd166" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M9 26C14 24 18 28 23 26" stroke="#ffd166" stroke-width="1" fill="none" opacity=".8"/>
+<g stroke="#d9a03a" stroke-width="1.8" fill="none" stroke-linecap="round"><path d="M12 32V37M36 32V37"/><path d="M2 34C2 37 4 38 7 38H44C49 38 52 35 51 31"/></g>
+</svg>`;
