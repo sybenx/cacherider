@@ -438,7 +438,13 @@ export function routeDay(ri0, clockNow, today = true) {
         }
         // his round caps: a day that starts or ends away from the Center, and where
         const cap = (si, mm, w) => {
-          if (hub(si) || x.loop) { svg += `<line x1="${X - BW}" x2="${X + BW}" y1="${y(mm)}" y2="${y(mm)}" class="ds-bar" opacity="${op}"/>`; return; }
+          if (hub(si) || x.loop) {
+            svg += `<line x1="${X - BW}" x2="${X + BW}" y1="${y(mm)}" y2="${y(mm)}" class="ds-bar" opacity="${op}"/>`;
+            // A day's run that ends at the Center: when it gets in, as its stops on the way are said (the 16's 5:40 from
+            // Preston ended at Anaya's Market, 6:23, its 6:30 at the Center nowhere).
+            if (w === 'ends' && !x.loop && m) lab += `<div class="rd-ks${past(mm) ? ' past' : ''}" style="top:${y(mm) - 9}px;left:${many ? X + 4 : left}px">${many ? '' : `<span>${clockShort(mm)}</span> `}${D.hub.name}</div>`;
+            return;
+          }
           svg += `<circle cx="${X}" cy="${y(mm)}" r="5" class="ds-ring" opacity="${op}"/>`;
           lab += `<div class="rd-cap" style="top:${y(mm) + (w === 'from' ? -18 : 4)}px;left:${X + 12}px;opacity:${op}">${w} ${heardName(si).name}</div>`;
         };

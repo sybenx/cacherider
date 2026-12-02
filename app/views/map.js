@@ -1126,7 +1126,11 @@ function routeSheet({ short, dir, at, full, bus, every, day, on }, clockNow) {
   if (z && z.end && !z.closed) {
     const prev = each.slice(0, -1).reverse().find(x => !x.closed);
     z.today = !!prev && prev.today;
-    const s = stop(z.si), endAt = last && last.out && last.endSi === z.si && last.endAt !== null ? time(last.endAt, 17, true) : '';
+    // Else when the run the stop before shows gets in: a rider on the phone asking when the 5:40 from Preston reaches the
+    // Center had only a blank here (2026-12-02).
+    const pe = prev && prev.n && tripEnd(prev.n.trip);
+    const s = stop(z.si), endAt = last && last.out && last.endSi === z.si && last.endAt !== null ? time(last.endAt, 17, true)
+      : pe && pe.si === z.si ? time(pe.min, 17) : '';
     z.row = html`<div class="croute endstop${z.here ? ' here' : ''}"${z.here ? html.raw(' id="here"') : ''}><i class="c-ring${z.ring ? ' on' : ''}">${z.ring > 1 ? html`<b>${z.ring}</b>` : ''}</i><span class="c-t">${endAt}</span><span class="c-n">${s.hub ? D.hub.name : heard(z.si)}<small>Ends here · drop-off only${s.hub && z.si !== seq[0] ? ' · ' + s.name : ''}</small></span></div>`;
   }
   const onward = follow(ri, along, buses, clockNow);
