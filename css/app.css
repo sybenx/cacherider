@@ -1187,6 +1187,7 @@ button.hr-dep.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--color-accent); 
 .busrow .livetag { margin-left: auto; }
 a.busrow { text-decoration: none; }
 a.busrow > svg { color: var(--color-accent-700); flex: none; }
+.busrow-go { display: flex; margin: 0 -6px 0 -4px; }
 @media (hover: hover) { a.busrow:hover { background: var(--cr-hover); } }
 .doneday .stoprow { opacity: .5; }
 .lastrun-note { align-items: flex-start; }
