@@ -288,7 +288,7 @@ test('a Saturday route whose bus is another route\'s too carries its line on int
   await expect(page.locator('.section.onward, .rs-carry, .jog-back')).toHaveCount(0);
 });
 
-test('the Transit Center\'s day: every bus a column, opened at now, a run a tap into its stops, a head a way to its route\'s day', async ({ page }) => {
+test('the Transit Center\'s day: every bus a column, opened at now, a run a tap into its stops, a head a way to its route\'s day', async ({ page }, info) => {
   // The user's block-strip mockup, 'my favorite part': the Center's second view, not a page of its own. A Saturday at
   // 12:40, the feed refused: the timetable's alone.
   await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
@@ -307,6 +307,8 @@ test('the Transit Center\'s day: every bus a column, opened at now, a run a tap 
   await expect(strip.locator('.ds-nowt')).toHaveText(/12:40/);
   await expect(page.locator('.tcl-views a[aria-current="page"]').filter({ visible: true })).toHaveText('All day');
   expect(await strip.locator('.ds-box').evaluate(b => b.scrollTop)).toBeGreaterThan(0);   // opened at now, not the morning
+  // On a desktop the panel widens to its columns: the map's centre moves into what's left beside it, not 420 px in.
+  if (!phone(info)) await expect.poll(() => page.evaluate(() => { const s = document.getElementById('side'), p = window.__map.getPadding(); return s.offsetWidth > 420 && p.left + p.right === s.offsetWidth; })).toBe(true);
   const hrefs = await strip.locator('svg a').evaluateAll(as => as.map(a => a.getAttribute('href')));
   expect(hrefs.length).toBeGreaterThan(n);
   expect(hrefs.every(h => /^#\/stop\/[^?]+\?run=\d+&on=\d{8}$/.test(h))).toBe(true);

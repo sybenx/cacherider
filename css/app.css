@@ -129,7 +129,7 @@ svg { display: block; flex: none; }
   #side { position: absolute; top: 0; bottom: 0; left: 0; z-index: 480; width: 420px; border-right: 1px solid var(--cr-line); }
   #body.map-open #side { display: block; transform: translateX(-100%); visibility: hidden; }
   #body.map-open #mapcol { flex: none; }
-  #body:not(.map-open) .mapnotice { left: 432px; }
+  #body:not(.map-open) .mapnotice { left: calc(var(--side-w, 420px) + 12px); }
   /* The Center's All day: the panel as wide as its buses, so the whole day's columns show at once (the user: 'wide enough
      on desktop to see the whole thing'); over the map, never all of it. */
   #side:has(> .tcl .daystrip) { width: fit-content; min-width: 420px; max-width: calc(100% - 96px); }
@@ -137,7 +137,7 @@ svg { display: block; flex: none; }
   /* the panel on the right (Settings, this computer): the map's card, notice and buttons across from it */
   [data-panel="right"] #side { left: auto; right: 0; border-right: 0; border-left: 1px solid var(--cr-line); }
   [data-panel="right"] #body.map-open #side { transform: translateX(100%); }
-  [data-panel="right"] #body:not(.map-open) .mapnotice { left: 12px; right: 432px; }
+  [data-panel="right"] #body:not(.map-open) .mapnotice { left: 12px; right: calc(var(--side-w, 420px) + 12px); }
   [data-panel="right"] .mapcard { right: auto; left: 16px; }
   [data-panel="right"] #map .maplibregl-ctrl-top-right, [data-panel="right"] #map .maplibregl-ctrl-bottom-right { right: auto; left: 0; }
   [data-panel="right"] #map .maplibregl-ctrl-top-right .maplibregl-ctrl { float: left; margin: 10px 0 0 10px; }
@@ -1477,7 +1477,7 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 #body.pk-on #pk-deco { display: block; }
 #pk-deco .pk-swag { position: absolute; top: 59px; left: 0; width: 100%; height: 40px; display: block; }   /* off both edges, carrying on past them; its loops' tops clear of the box, not cut off under it */
 @media (min-width: 840px) {
-  #body:not(.map-open) #pk-deco { left: 420px; } :root[data-panel="right"] #body:not(.map-open) #pk-deco { left: 0; right: 420px; }
+  #body:not(.map-open) #pk-deco { left: var(--side-w, 420px); } :root[data-panel="right"] #body:not(.map-open) #pk-deco { left: 0; right: var(--side-w, 420px); }
   #pk-deco .pk-swag { top: 1px; }   /* under the map's buttons, top right */
 }
 

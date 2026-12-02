@@ -3064,9 +3064,10 @@ function litBus(m) {
 }
 const OFF_GREY = '#8a8d91';
 /** Every bus with a fix, shuttle and Connect alike, moved or placed; the ones gone from the feeds removed. */
-/** On a wide screen the panel covers 420 px of the map, its left or, set so (Settings), its right: the map keeps its
- *  centre in the part you can see, easing across as the panel slides, so the place you were looking at stays put. */
-let padW = null, padSide = null;
+/** On a wide screen the panel covers the map's left or, set so (Settings), its right: 420 px, or as wide as the
+ *  Center's All day takes. The map keeps its centre in the part you can see, easing across as the panel slides, so the
+ *  place you were looking at stays put. It was 420 always: beside All day the Center was framed under the panel. */
+let padW = null, padSide = null, padOn = false;
 const panelRight = () => document.documentElement.dataset.panel === 'right';
 // The panel's room, eased in with every move that follows it: a move started while the panel's padding is still
 // easing (a stop picked as the Map tab opens) would stop it partway and leave the map off centre.
@@ -3146,12 +3147,29 @@ function midOf(b) {
 }
 let padUntil = 0;
 const settlePad = () => { const p = map.getPadding(), q = pad(); if (p.left !== q.left || p.right !== q.right) map.setPadding(q); };
+/** The panel's width as drawn, and the map's notice and the Pumpkin Walk's vine beside it (app.css --side-w). */
+function sideWidth() {
+  const s = document.getElementById('side'), w = s ? s.offsetWidth : 0;
+  return w > 0 ? w : 420;
+}
+let sideWatch = null;
 function panelPad(app) {
-  const want = wide() && app.route.name !== 'map' ? 420 : 0, side = panelRight() ? 'right' : 'left';
+  padOn = wide() && app.route.name !== 'map';
+  // Watched, not only measured here: the panel's page can be drawn after the map's, and All day widens it with no
+  // redraw of the map at all (Board and All day, a window made narrower).
+  if (!sideWatch && document.getElementById('side')) {
+    sideWatch = new ResizeObserver(() => { if (padOn) repad(sideWidth(), 250); });
+    sideWatch.observe(document.getElementById('side'));
+  }
+  repad(padOn ? sideWidth() : 0, 0);   // the panel is simply there, so the map is too
+}
+function repad(want, duration) {
+  const side = panelRight() ? 'right' : 'left';
+  document.documentElement.style.setProperty('--side-w', (want || 420) + 'px');
   if (want === padW && side === padSide) return;
   padW = want; padSide = side;
   padUntil = Date.now() + 300;   // a move then is the panel's, not the rider's: a stop picked with it still goes to the stop
-  map.easeTo({ padding: pad(), duration: 0 });   // the panel is simply there, so the map is too
+  map.easeTo({ padding: pad(), duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration });
 }
 
 /** The Map tab tapped again: the whole of Logan, north up, nothing picked. */
