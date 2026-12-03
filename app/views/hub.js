@@ -1,11 +1,11 @@
 // The Transit Center as a board: the next time the numbered routes leave together and which of their buses are
 // in, the two loops, and every departure in the next hour. The bays are the map's: at high zoom on the Center each
 // bay's stop wears its route's badge with where its bus is (bays() below), and a tap on one picks that route here.
-import { D, A, nextPulse, nextFromHub, servicesOn, distance, timesOn, lastTripOn, tripEnd, opOf, familyKey, closedRoutes, lastRun, offDayWords, keptOn, agencyRuns, holidayOn } from '../data.js';
+import { D, A, nextPulse, nextFromHub, servicesOn, distance, timesOn, lastTripOn, tripEnd, opOf, familyKey, closedRoutes, lastRun, offDayWords, keptOn, agencyRuns, holidayOn, busOf } from '../data.js';
 import { relative, dayName, clock, now, dayFrom, clockText, clockShort, minsTo, isGone, fmtDay, howOften, clockAnd } from '../time.js';
-import { html, esc, icon, badge, routeName, time, corners, schedOf, lastTag, routeBadgeLink, headsign, liveWord, wasLine, detourNotice, daysOffNote, cancelledRow, routeNames, lively, moved } from '../ui.js';
+import { html, esc, icon, badge, routeName, time, corners, schedOf, lastTag, routeBadgeLink, headsign, liveWord, wasLine, detourNotice, daysOffNote, cancelledRow, routeNames, lively, moved, busName, busCode } from '../ui.js';
 import { dayCard } from '../holiday.js';
-import { rt, rtStale, isLoop, endAt, cancelledAt, standingAt, unseen, HUB_IN, HUB_STILL } from '../rt.js';
+import { rt, rtStale, isLoop, endAt, cancelledAt, standingAt, unseen, busNth, findBus, HUB_IN, HUB_STILL } from '../rt.js';
 import { strip, mountStrip, dayPick, dayRow } from './strip.js';
 /** The feed's gone quiet, or couldn't be had: not the moment on opening before its first word comes in, when the board
  *  said 'aren't coming in right now' on every open, a second before they were. */
@@ -392,6 +392,50 @@ function whereWord(s) {
   if (s.dep && s.dep.day === 0 && unseen(lively(s.dep))) return { cls: 'quiet unseen', w: 'Bus not seen' };
   return { cls: 'quiet', w: 'No live position' };
 }
+// ---- Buses lit on the map from the board (the user, 2026-12-03): a route running two or more buses names the bus of
+// each row ('G2'), a tap on the name lights that bus on the map, and a group's bar lights the group's buses, the
+// pointer over it (no move), a click framing them with the Center and drawing each one's way in. A second tap, a tap on
+// the map, or leaving the Center puts them back.
+let litOn = null;     // the light a tap left: { key, ids }
+let litOver = null;   // the buses under the pointer's bar, while it's there
+/** What the map lights: the buses (the bar under the pointer's, else the tapped ones'), and whose ways in it draws (the
+ *  tapped ones' only: a pointer passing over the bars drew and undrew them). Null with nothing lit. */
+export const hubLit = () => litOver || litOn ? { ids: litOver || litOn.ids, ways: litOn ? litOn.ids : [] } : null;
+const tellMap = frame => window.dispatchEvent(new CustomEvent('hublight', { detail: { frame } }));
+function pressed() { for (const x of document.querySelectorAll('[data-lit]')) { const on = !!litOn && litOn.key === x.dataset.lit; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); } }
+/** Every light put out: true when there was one (a tap on the map that only put it out does nothing more). */
+export function hubUnlight() {
+  if (!litOn && !litOver) return false;
+  litOn = null; litOver = null; pressed(); tellMap(false);
+  return true;
+}
+window.addEventListener('hashchange', () => { if (!/^#\/hub/.test(location.hash)) hubUnlight(); });
+/** A departure's bus, out now: the one the feed has on its trip, else the one running its block (data.js busOf, rt.js
+ *  busNth). A route's next, the board's own (status: a swap's bus standing in), but on a route of several buses only
+ *  where it can't be told to be another's: with one Green bus in the feed, the board's 'next Green bus' was G3 on the
+ *  G2 row. Null when none is out today. */
+function busFor(t, s, first) {
+  if (t.day !== 0 || t.cancelled || rtStale() || s.op) return null;
+  const x = t.trip !== undefined ? busOf(t.trip, t.ymd) : null, own = first ? s.at || s.bus : null;
+  if (own && !(x && x.of > 1)) return own;
+  const u = t.trip !== undefined ? rt.trips[D.trips[t.trip]] : null;
+  if (u && u.v && findBus('c:' + u.v)) return 'c:' + u.v;
+  const b = x ? rt.buses.find(b => { const y = busNth(b); return y && y.key === x.key && y.n === x.n; }) : null;
+  if (b) return b.id;
+  const ob = own && findBus(own), oy = ob && busNth(ob);
+  return own && !(oy && oy.key === x.key && oy.n !== x.n) ? own : null;
+}
+/** Which of its route's buses a row's is, as dispatch writes it ('G2', '15(2)'; the user, 2026-12-03: 'GREEN • G2',
+ *  small and quiet), where the route runs two or more that day: a tap
+ *  lights it, where it's out. */
+function busTag(t, id) {
+  const x = t.trip !== undefined && !t.cancelled ? busOf(t.trip, t.ymd) : null;
+  if (!x || x.of < 2) return '';
+  const name = busCode(t.r, x.n) || busName(t.r, x.n), full = busName(t.r, x.n);
+  if (!id) return html`<span class="tcl-bus"><i aria-hidden="true">•</i>${name}</span>`;
+  const on = !!litOn && litOn.key === 'bus:' + id;
+  return html`<span class="tcl-bus lights${on ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${on}" data-lit="bus:${id}" data-buses="${id}" title="Show ${full} on the map"><i aria-hidden="true">•</i>${name}</span>`;
+}
 /** Late enough to say (2 min, as every screen moves a time: ui.js moved). Early isn't said: a bus in early waits for its
  *  minute. */
 const late = t => !t.cancelled && moved(t) && t.min > schedOf(t);
@@ -418,10 +462,11 @@ function boardBody(st, clockNow) {
   for (const r of rows) { const g = at(r.t), last = groups[groups.length - 1]; if (last && last.g === g) last.rows.push(r); else groups.push({ g, t: r.t, rows: [r] }); }
   const row = ({ t, s, first }) => {
     if (t.cancelled) return cancelledRow(t);
+    const id = busFor(t, s, first);
     const ww = first ? whereWord(s) : unseen(lively(t)) ? { cls: 'quiet unseen', w: 'Scheduled · bus not seen' } : { cls: 'quiet', w: 'Scheduled' }, bus = first && (s.at || s.bus);
     // A tap: its bus on the map, where there's one; else the route, its next few and its day from here.
     const href = bus ? '#/map/bus/' + encodeURIComponent(bus) : '#/hub/' + encodeURIComponent(s.k);
-    return html`<a class="tcl-row" href="${href}">${badge(t.r, 26)}<span class="tcl-to">${headsign(t)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
+    return html`<a class="tcl-row" href="${href}">${badge(t.r, 26)}<span class="tcl-to"><span class="tcl-hs">${headsign(t)}</span>${busTag(t, id)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
   };
   const out = groups.map(({ g, t, rows: rs }) => {
     // How long till it goes, by the one clock (time.js): from the minute's start, 'leaving now' at its minute and past it
@@ -429,7 +474,10 @@ function boardBody(st, clockNow) {
     const n = minsTo(t, clockNow);
     const when = t.day > 0 ? (t.day === 1 ? 'tomorrow' : dayName(t.ymd)) : n <= 0 ? 'leaving now' : 'leaves in ' + n + ' min';
     const est = rs.some(r => late(r.t));   // a late bus's time is the feed's estimate: said as one
-    const head = html`<div class="tcl-grp-h"><b>${est ? html`<small>about</small> ` : ''}${clock(t.min).h}</b><span>${when}</span></div>`;
+    // Its bar lights its buses out now (with a tap, framed and their ways in drawn).
+    const ids = [...new Set(rs.map(r => busFor(r.t, r.s, r.first)).filter(Boolean))], lk = 'grp:' + t.ymd + ':' + g, lon = !!litOn && litOn.key === lk;
+    const head = ids.length ? html`<div class="tcl-grp-h lights${lon ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${lon}" data-lit="${lk}" data-buses="${ids.join(' ')}" title="Show ${ids.length > 1 ? 'these buses' : 'this bus'} on the map"><b>${est ? html`<small>about</small> ` : ''}${clock(t.min).h}</b><span>${when}</span></div>`
+      : html`<div class="tcl-grp-h"><b>${est ? html`<small>about</small> ` : ''}${clock(t.min).h}</b><span>${when}</span></div>`;
     // Every bus here: one row of their badges (16 AM and PM as one). A route with no position can't be said to be in:
     // it keeps its own row, under. Three at the least: one or two rows are no longer than their badges.
     const here = rs.filter(r => r.first && !r.t.cancelled && whereWord(r.s).cls === 'here'), rest = rs.filter(r => !here.includes(r));
@@ -555,7 +603,21 @@ export function mount(el) {
   mountStrip(el);
   if (!el._tcl) {
     el._tcl = true;
+    const lightUp = x => {
+      litOn = litOn && litOn.key === x.dataset.lit ? null : { key: x.dataset.lit, ids: x.dataset.buses.split(' ') };
+      litOver = null; pressed(); tellMap(!!litOn);
+    };
+    el.addEventListener('keydown', e => { const x = (e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-buses]'); if (x) { e.preventDefault(); lightUp(x); } });
+    // Over a bar, with a pointer that hovers: its buses lit while it's there, the map left where it is.
+    if (matchMedia('(hover: hover)').matches) {
+      const over = x => { const ids = x ? x.dataset.buses : ''; if ((litOver || []).join(' ') === ids) return; litOver = ids ? ids.split(' ') : null; tellMap(false); };
+      el.addEventListener('mouseover', e => over(e.target.closest('.tcl-grp-h[data-buses]')));
+      el.addEventListener('mouseleave', () => over(null));
+    }
     el.addEventListener('click', e => {
+      // A bus's name, or a group's bar: lit, not the row's link (the bus's card).
+      const x = e.target.closest('[data-buses]');
+      if (x) { e.preventDefault(); lightUp(x); return; }
       const b = e.target.closest('.tcl-all, .tcl-fold, .tcl-more');
       if (!b) return;
       if (b.classList.contains('tcl-more')) { restShown = !restShown; b.parentElement.classList.toggle('open', restShown); return; }

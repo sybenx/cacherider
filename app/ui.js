@@ -139,9 +139,12 @@ const nameOf = ri => isLoop(ri) || D.routes[ri].op ? D.routes[ri].long : D.route
  *  'Bus 2 of 3 · B2', 'Bus 1 of 2 · 12(1)', 'Bus 2 of 2 · 16(2)' (16 AM and PM one route). A route called by a name has
  *  no shorthand to give: 'Bus 2 of 3' alone. Dispatch says 'Blue two', never a bare 'B'. */
 export function nthWords(ri, x) {
-  const k = familyKey(ri), code = named(ri) ? '' : /^\d+$/.test(k) ? `${k}(${x.n})` : k + x.n;
+  const code = busCode(ri, x.n);
   return `Bus ${x.n} of ${x.of}` + (code ? ' · ' + code : '');
 }
+/** A route's bus as Connect's dispatch writes it: 'G2', 'B1', '12(1)', '16(2)'; '' for a route called by a name. The
+ *  Center's board puts it after the route, small (the user, 2026-12-03: 'GREEN • G2'). */
+export const busCode = (ri, n) => { const k = familyKey(ri); return named(ri) ? '' : /^\d+$/.test(k) ? `${k}(${n})` : k + n; };
 /** A week's warning of the days without buses (data.js daysOff): 'No buses on Thanksgiving Day, Thu 26 Nov',
  *  on a stop's page, a route's and the Center's. The user: 'it would be nice to answer the holiday question in
  *  the app'; until now it was said on the day itself, when it's too late to plan round. '' with none in the week. */

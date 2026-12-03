@@ -9,7 +9,7 @@ import { nearMe, morph } from '../main.js';
 import { nearestTo, whereabouts, spotKey, spotOf, atPath, byWalk, walkWay, steepImage } from '../geo.js';
 import { U, live, busNext, stopRowU, nearestUSU, chip, meter, liveTag, heading, loadWords, isStale, lastSeen, offNote, hours, untilWords } from '../usu.js';
 import { rt, findBus, offDuty, busNth, busOn, busStops, busPlace, nextStopOf, lateWords, heldAt, busDelay, rtStale, rtSeen, predict, leftEarly, earlyToday, HUB_IN, AT_STOP } from '../rt.js';
-import { bays, hubSheet, mount as hubMount } from './hub.js';
+import { bays, hubSheet, mount as hubMount, hubLit, hubUnlight } from './hub.js';
 import { routeDay, dayPick, dayRow, mountStrip } from './strip.js';
 import { results as searchResults, forMap, placeRows } from './find.js';
 import { WIDE_MQ, isWide } from '../wide.js';
@@ -886,6 +886,7 @@ async function made(app) {
     if (!again && !slid) tapTimer = setTimeout(() => pick(e), 300);
   });
   const pick = e => {
+    if (hubUnlight()) return;   // buses lit from the Center's board: a tap on the map puts them back, and does no more
     // Beside the board on a wide screen, the Center's own view: a click on it leaves the board up and the map where it
     // is (a route picked from a badge put away, the board as it was). The board is the page there, not a card over it.
     if (wide() && hubOn && /^#\/hub/.test(location.hash)) { if (/^#\/hub\/./.test(location.hash)) replaceTo('#/hub'); return; }
@@ -2366,6 +2367,7 @@ function hubBadges() {
   if (!hubOn) return;
   const items = bays(hubBay, now());
   onBadges = new Set(items.map(b => b.bus).filter(Boolean));   // the buses the badges stand on, put away on the map
+  const hl = hubLit();
   for (const b of items) {
     let m = hubMarks.get(b.k);
     if (!m) {
@@ -2377,7 +2379,8 @@ function hubBadges() {
       hubMarks.set(b.k, m);
     }
     m.el.classList.add('hbay');   // toggled, not set: the marker's own classes place it
-    for (const [c, on] of [['on', b.on], ['dim', b.dim], ['away', b.away], ['off', b.off]]) m.el.classList.toggle(c, on);
+    const dim = b.dim || (!!hl && !(b.bus && hl.ids.includes(b.bus)));   // lit from the board: a lit bus's badge, the rest back
+    for (const [c, on] of [['on', b.on], ['dim', dim], ['away', b.away], ['off', b.off]]) m.el.classList.toggle(c, on);
     m.el.href = b.on ? '#/hub' : '#/hub/' + b.k;
     m.el.title = b.title;
     const inner = `<span class="b" style="background:${b.color};color:${b.text}">${SNOWCAP}${b.k}</span>` + (b.tag ? `<span class="tag${b.tag === 'HERE' ? ' in' : b.late ? ' late' : ''}"${b.late ? ` title="${b.late} min late"` : ''}>${b.tag.replace(' MIN', 'm')}</span>` : '');
@@ -3046,6 +3049,8 @@ function dimBus(m) {
   if (wayLater()) return true;
   if (MT.R) return m.id !== runBusId();
   if (JR && JR.appBus) return m.id !== JR.appBus;   // a way drawn with its bus coming: that bus alone, the rest dim
+  const hl = hubLit();
+  if (hl) return !hl.ids.includes(m.id);   // lit from the Center's board: those buses, the rest dim
   const on = hiLines.length ? hiLines : runRoutes;
   if (m.kind === 'c') return (on.length > 0 && !on.includes(m.ri)) || hiLoops.length > 0;
   // A shuttle's too when a Connect route or bus is up, as Connect's are when a loop is: they stayed full strength.
@@ -3064,6 +3069,8 @@ function litBus(m) {
   if (wayLater()) return false;
   if (MT.R) return m.id === runBusId();
   if (JR && JR.appBus) return m.id === JR.appBus;
+  const hl = hubLit();
+  if (hl) return hl.ids.includes(m.id);
   return m.kind === 'c' ? hiLines.includes(m.ri) || runRoutes.includes(m.ri) : hiLoops.includes(U.routes[m.ri].id);
 }
 const OFF_GREY = '#8a8d91';
@@ -3333,7 +3340,7 @@ export function liveUpdate(app) {
   const shown = !!map.getContainer().clientWidth;
   if (!shown && (rtShown !== null || selectedBus || ringed || JR)) hiddenMissed = true;
   if (shown && rtShown !== null) routeTimes(rtShown, now());   // the feed's word moves a route's next buses
-  if (shown && (selectedBus || ringed || JR)) drawRuns();   // the line follows the bus (a way's bus, coming to it, too)
+  if (shown && (selectedBus || ringed || JR || hubWays().length)) drawRuns();   // the line follows the bus (a way's bus, coming to it, too; the board's lit ones)
   const seen = new Set();
   // Each bus on its own, and kept only once it has a place: a shuttle report without its longitude threw as its
   // marker was placed, the marker kept with no place, and every update after threw on it before Connect's buses were
@@ -4757,6 +4764,32 @@ function busPath(b, clockNow) {
   if (k < 0) k = seq0.length;
   return pathFrom(ti0, k, b.ri, clockNow);
 }
+/** The buses lit from the Center's board whose ways in are drawn (a tap on a bus's name or a group's bar), out now and
+ *  not in already: eight at most, the strands there are. */
+const hubWays = () => { const hl = hubLit(); return !hl || rtStale() ? [] : hl.ways.map(findBus).filter(b => b && distance(b.lat, b.lon, D.hub.lat, D.hub.lon) > HUB_IN).slice(0, RUN_STRANDS.length); };
+const hubWaysKey = () => hubWays().map(b => b.id + '@' + b.lat.toFixed(4) + ',' + b.lon.toFixed(4)).join(';');
+/** A bus's way in: its way on (busPath), up to its next call at the Center. */
+function wayIn(b, clockNow) {
+  const p = busPath(b, clockNow), k = p.findIndex((x, i) => i > 0 && D.stops[x[1]].hub);
+  return k < 0 ? p : p.slice(0, k + 1);
+}
+/** Lit from the board: the buses brought up and the rest dimmed, their ways in drawn, and with a tap the map framed on
+ *  them and the Center, the ways in and all. */
+window.addEventListener('hublight', e => {
+  if (!map || !ready) return;
+  for (const m of busMarkers.values()) paintBus(m);
+  if (hubOn) hubBadges();
+  drawRunsSoon();
+  if (!e.detail.frame) return;
+  const hl = hubLit(), bb = hubBounds(), clockNow = now();
+  for (const id of hl ? hl.ids : []) {
+    const b = findBus(id);
+    if (!b) continue;
+    bb.extend([b.lon, b.lat]);
+    if (hl.ways.includes(id)) for (const [, si] of wayIn(b, clockNow)) bb.extend([D.stops[si].lon, D.stops[si].lat]);
+  }
+  frame(bb, { maxZoom: wide() ? 18 : 17.6, duration: 600 });
+});
 /** A picked stop's ways on, one per route (and per direction, where a route calls both ways at one stop): the way
  *  its next bus goes, or the day's last when they've all gone, so a stop late at night still shows the way. */
 function stopPaths(si, ris, clockNow) {
@@ -4919,6 +4952,7 @@ async function drawRuns() {
   if (ap) wants = [{ ri: ap.bus.ri, stops: ap.stops, from: [ap.bus.lon, ap.bus.lat], head: ap.bus.speed > 2 ? ap.bus.course : null, open: true }];
   else if (JR) wants = [];
   else if (c) wants = [{ ri: c.ri, stops: busPath(c, clockNow), from: [c.lon, c.lat], head: c.speed > 2 ? c.course : null }];
+  else if (hubWays().length) wants = hubWays().map(b => ({ ri: b.ri, stops: wayIn(b, clockNow), from: [b.lon, b.lat], head: b.speed > 2 ? b.course : null, open: true }));
   else if (si !== undefined && ris.length) wants = stopPaths(si, ris, clockNow);
   wants = wants.filter(w => w.stops.length > 1);
   // The shuttle's: no timetable, so each loop's line itself, from the bus or the stop round to it again.
@@ -4926,11 +4960,11 @@ async function drawRuns() {
   const usi = ub ? undefined : selectedU !== null ? selectedU : uHilite ? U.stopById[uHilite] : si !== undefined && U && U.sharedByCvtd[si] ? U.sharedByCvtd[si].i : undefined;
   const loops = loopsInPlay().map(ri => ({ ri, path: ub ? loopPath(ri, [ub.lon, ub.lat], ub.along) : loopPath(ri, [U.stops[usi].lon, U.stops[usi].lat], U.routes[ri].stopAlong[usi]) })).filter(w => w.path.length > 1);
   if (!wants.length && !loops.length) { if (runsKey !== null) { runsKey = null; map.getSource('runs').setData(empty); } return; }
-  const pick = [sb, selected, selectedU, uHilite].join('|');
+  const pick = [sb, selected, selectedU, uHilite, hubWaysKey()].join('|');
   const key = (ap ? ap.bus.id + '@' + ap.bus.lat.toFixed(4) + ',' + ap.bus.lon.toFixed(4) : c ? c.id + '@' + c.lat.toFixed(4) + ',' + c.lon.toFixed(4) : ub ? ub.id + '@' + ub.lat.toFixed(4) + ',' + ub.lon.toFixed(4) : pick) + '|' + (dark() ? 'd' : 'l') + '|' + wants.map(w => w.ri + ':' + w.stops.map(x => x[1]).join('.')).join(';') + '|' + loops.map(w => w.ri).join('.') + '|' + drawn.cutKey;   // and the detours as drawn: a way round traced along the streets, a notice come or gone
   if (key === runsKey) return;
   const fc = wants.length ? await shapes() : null;
-  if (!map || !map.getSource('runs') || pick !== [selectedBus || ringed, selected, selectedU, uHilite].join('|')) return;   // moved on while the shapes came
+  if (!map || !map.getSource('runs') || pick !== [selectedBus || ringed, selected, selectedU, uHilite, hubWaysKey()].join('|')) return;   // moved on while the shapes came
   const n = wants.length + loops.length, feats = [], wf = n === 1 ? 1 : n === 2 ? 0.75 : 0.6;   // strands side by side, each narrower
   // One line a strand, faded along itself by its layer's gradient in its route's colour.
   let ns = 0;

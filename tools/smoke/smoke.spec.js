@@ -1075,6 +1075,59 @@ test('search: a route, every route, a street, a place, an address, and one with 
   await expect(page.locator('#side a.busfound')).toHaveCount(0);
 });
 
+test('the Center\'s board names a route\'s buses (G2), and a tap on the name or the group\'s bar lights them on the map', async ({ page }, info) => {
+  // A loop's departure in the next hour from a block of two or more, its bus staged out on that very run: the row says
+  // which bus, a tap on the name lights it (the rest dim) and the board stays; a tap on the bar lights the group's; a
+  // tap on the map puts them back.
+  let feed = null;
+  await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => feed ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(feed) }) : r.abort());
+  await open(page, '#/');
+  const p = await onBusDay(page, () => page.evaluate(async () => {
+    const { D, nextFromHub, busOf, tripStops } = await import('/app/data.js');
+    const { now } = await import('/app/time.js'), ui = await import('/app/ui.js'), c = now();
+    for (const ri of D.hub.loops || []) for (const t of nextFromHub(ri, 4, c)) {
+      const x = t.day === 0 && t.min - c.min <= 50 && t.min > c.min + 2 && t.trip !== undefined && busOf(t.trip, c.ymd);
+      if (!x || x.of < 2) continue;
+      const st = tripStops(t.trip), si = st[Math.min(1, st.length - 1)][1];
+      return { trip: D.trips[t.trip], name: ui.busCode(ri, x.n), lat: D.stops[si].lat + 0.003, lon: D.stops[si].lon };
+    }
+    return null;
+  }));
+  test.skip(!p, 'no loop of two buses leaving in the hour this week');
+  const t = Math.floor(Date.now() / 1000);
+  feed = { t, trips: {}, buses: [{ id: '9111', label: '9111', trip: p.trip, lat: p.lat, lon: p.lon, bearing: 90, speed: 5, ts: t - 2 }] };
+  await go(page, '#/hub');
+  await mapReady(page);
+  const chip = page.locator('.tcl-bus.lights[data-buses="c:9111"]').filter({ visible: true }).first();
+  await expect(chip).toContainText(p.name, { timeout: 20_000 });
+  const bus = page.locator('.maplibregl-marker.bus[title*="bus 9111"]');
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(bus).toHaveClass(/\blit\b/);
+  expect(await page.evaluate(() => location.hash)).toBe('#/hub');   // the board stays: the row's link isn't followed
+  await chip.click();   // again: put back
+  await expect(bus).not.toHaveClass(/\blit\b/);
+  // The group's bar: its buses lit, the bar pressed; a tap on the map and they're back.
+  const grpBar = page.locator('.tcl-grp').filter({ visible: true }).filter({ has: chip }).locator('.tcl-grp-h').first();
+  await grpBar.click();
+  await expect(grpBar).toHaveClass(/\bon\b/);
+  await expect(bus).toHaveClass(/\blit\b/);
+  await settled(page);
+  // A spot of bare map: nothing over it (a bus, a badge, the panel, December's presents along the foot).
+  const spot = await page.evaluate(() => {
+    const m = document.querySelector('#map'), r = m.getBoundingClientRect();
+    for (let fy = 0.2; fy < 0.8; fy += 0.05) for (let fx = 0.1; fx < 0.9; fx += 0.05) {
+      const x = r.left + r.width * fx, y = r.top + r.height * fy, el = document.elementFromPoint(x, y);
+      if (el && el.tagName === 'CANVAS' && m.contains(el)) return { x, y };
+    }
+    return null;
+  });
+  expect(spot, 'a bare spot on the map').not.toBeNull();
+  await page.mouse.click(spot.x, spot.y);
+  await expect(grpBar).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
+  await expect(bus).not.toHaveClass(/\blit\b/);
+});
+
 test('a stop by its number, as Connect writes it (0115) or as its feed has it (115): found either way, said with its zero', PHONE, async ({ page }) => {
   await open(page);
   for (const q of ['0115', '115', 'stop 0115']) {

@@ -1156,8 +1156,17 @@ button.hr-dep.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--color-accent); 
 .tcl-grp-h b small { font-size: 0.875rem; font-weight: 500; color: var(--cr-late); }
 .tcl-grp-h span { font-size: 0.9375rem; font-weight: 650; }
 .tcl-row, .tcl-all { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 10px; width: 100%; min-height: 44px; padding: 6px 16px; color: inherit; text-decoration: none; font: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
-.tcl-to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
-.tcl-to .lastrun { margin-left: 6px; }
+.tcl-to { display: flex; align-items: center; min-width: 0; white-space: nowrap; font-size: 0.9375rem; }
+.tcl-hs { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tcl-to .lastrun { margin-left: 6px; flex: none; }
+/* Which of its route's buses a row's is ('G2', small and quiet): a tap lights it on the map. Padded to a thumb's height, the row's
+   look kept (the board, 2026-12-03). */
+.tcl-bus { flex: none; margin: -10px 0 -10px 4px; padding: 10px 6px; border-radius: 8px; font-size: 0.75rem; font-weight: 500; color: color-mix(in srgb, var(--cr-muted) 70%, transparent); }
+.tcl-bus i { font-style: normal; margin-right: 5px; }
+.tcl-bus.lights { cursor: pointer; }
+.tcl-bus.on { color: var(--color-accent-700); background: color-mix(in srgb, var(--color-accent-700) 12%, transparent); }
+.tcl-grp-h.lights { cursor: pointer; }
+.tcl-grp-h.on { background: color-mix(in srgb, var(--color-accent-700) 12%, transparent); }
 .tcl-st { text-align: right; white-space: nowrap; font-size: 0.875rem; color: var(--cr-muted); font-variant-numeric: tabular-nums; }
 .tcl-st.here { color: var(--color-accent-700); font-weight: 700; }
 .tcl-st.unseen { color: var(--warn-ink); }
@@ -1174,7 +1183,7 @@ button.hr-dep.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--color-accent); 
 .tcl-rest:not(.later) > .tcd { display: none; }
 .tcl-rest.open > .tcd { display: block; }
 .tcl-rest:not(.later) .tcd > .section > span:first-child { display: none; }   /* 'The rest of today': the button says it */
-@media (hover: hover) { .tcl-row:hover, .tcl-all:hover { background: var(--cr-hover); } }
+@media (hover: hover) { .tcl-row:hover, .tcl-all:hover, .tcl-grp-h.lights:hover { background: var(--cr-hover); } .tcl-bus.lights:hover { color: var(--color-accent-700); } }
 .tcd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 8px 16px; border-bottom: 1px solid var(--cr-line); color: inherit; text-decoration: none; }
 .tcd-w { flex: 1 1 14em; font-size: 0.9375rem; }
 .tcd-none .tcd-w { color: var(--cr-muted); }
