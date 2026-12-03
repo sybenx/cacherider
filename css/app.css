@@ -1183,6 +1183,7 @@ button.hr-dep.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--color-accent); 
 .tcl-rest:not(.later) > .tcd { display: none; }
 .tcl-rest.open > .tcd { display: block; }
 .tcl-rest:not(.later) .tcd > .section > span:first-child { display: none; }   /* 'The rest of today': the button says it */
+.tcl-row.hov { background: color-mix(in srgb, var(--color-accent-700) 10%, transparent); }   /* its route under the pointer on the map */
 @media (hover: hover) { .tcl-row:hover, .tcl-all:hover, .tcl-grp-h.lights:hover { background: var(--cr-hover); } .tcl-bus.lights:hover { color: var(--color-accent-700); } }
 .tcd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 8px 16px; border-bottom: 1px solid var(--cr-line); color: inherit; text-decoration: none; }
 .tcd-w { flex: 1 1 14em; font-size: 0.9375rem; }

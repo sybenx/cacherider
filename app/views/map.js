@@ -9,7 +9,7 @@ import { nearMe, morph } from '../main.js';
 import { nearestTo, whereabouts, spotKey, spotOf, atPath, byWalk, walkWay, steepImage } from '../geo.js';
 import { U, live, busNext, stopRowU, nearestUSU, chip, meter, liveTag, heading, loadWords, isStale, lastSeen, offNote, hours, untilWords } from '../usu.js';
 import { rt, findBus, offDuty, busNth, busOn, busStops, busPlace, nextStopOf, lateWords, heldAt, busDelay, rtStale, rtSeen, predict, leftEarly, earlyToday, HUB_IN, AT_STOP } from '../rt.js';
-import { bays, hubSheet, mount as hubMount, hubLit, hubUnlight } from './hub.js';
+import { bays, hubSheet, mount as hubMount, hubLit, hubUnlight, hubPointAt } from './hub.js';
 import { routeDay, dayPick, dayRow, mountStrip } from './strip.js';
 import { results as searchResults, forMap, placeRows } from './find.js';
 import { WIDE_MQ, isWide } from '../wide.js';
@@ -821,8 +821,11 @@ async function made(app) {
     let at = null;
     // A place, not a line: every route on the road under the pointer lit, the ones a click there lists ('On this
     // road'). It was the one line drawn on top, flickering between five on Main Street.
-    map.on('mousemove', e => { if (!at) requestAnimationFrame(() => { const p = at; at = null; if (!p || !ready) return; hover(linesNear(p, 8)); }); at = e.point; });
-    map.getCanvas().addEventListener('mouseleave', () => hover());
+    // At the Center, a route's line under the pointer lights its buses and its rows on the board (a bay's badge does
+    // too, on its own: hubBadges); over a badge or a bus, left to it.
+    let onMark = false;
+    map.on('mousemove', e => { onMark = !!(e.originalEvent.target.closest && e.originalEvent.target.closest('.maplibregl-marker')); if (!at) requestAnimationFrame(() => { const p = at; at = null; if (!p || !ready) return; const near = linesNear(p, 8); hover(near); if (!onMark) pointRoutes(/^#\/hub/.test(location.hash) ? near.rs : []); }); at = e.point; });
+    map.getCanvas().addEventListener('mouseleave', () => { hover(); if (!onMark) pointRoutes([]); });
   }
   map.on('mouseenter', 'usu-stops', () => map.getCanvas().style.cursor = 'pointer');
   map.on('mouseleave', 'usu-stops', () => map.getCanvas().style.cursor = '');
@@ -2375,11 +2378,14 @@ function hubBadges() {
       // The badge's tap is the badge's: let through to the map it was a tap on nothing there, which put away the
       // route's card it had just opened (a moment later on a phone, the map's tap waiting out a double tap).
       el.addEventListener('click', e => e.stopPropagation());
+      // The pointer on it (a desk's): that route's buses lit, its rows on the board tinted.
+      el.addEventListener('mouseenter', () => pointRoutes(D.routes.map((r, ri) => ri).filter(ri => familyKey(ri) === b.k)));
+      el.addEventListener('mouseleave', () => pointRoutes([]));
       m = { el, marker: new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([b.lon, b.lat]).addTo(map), at: [b.lon, b.lat] };
       hubMarks.set(b.k, m);
     }
     m.el.classList.add('hbay');   // toggled, not set: the marker's own classes place it
-    const dim = b.dim || (!!hl && !(b.bus && hl.ids.includes(b.bus)));   // lit from the board: a lit bus's badge, the rest back
+    const dim = b.dim || (!!hl && !(b.bus && hl.ids.includes(b.bus)) && !hl.keys.includes(b.k));   // lit from the board: a lit bus's badge (the route's under the pointer), the rest back
     for (const [c, on] of [['on', b.on], ['dim', dim], ['away', b.away], ['off', b.off]]) m.el.classList.toggle(c, on);
     m.el.href = b.on ? '#/hub' : '#/hub/' + b.k;
     m.el.title = b.title;
@@ -4760,6 +4766,11 @@ function busPath(b, clockNow) {
   if (k < 0) k = seq0.findIndex(x => x[0] >= clockNow.min - 15);
   if (k < 0) k = seq0.length;
   return pathFrom(ti0, k, b.ri, clockNow);
+}
+/** The routes under the pointer on the Center's map: their buses out lit, their rows on the board tinted (hub.js). */
+function pointRoutes(ris) {
+  const keys = [...new Set(ris.map(familyKey))];
+  hubPointAt(keys, keys.length && !rtStale() ? rt.buses.filter(b => keys.includes(familyKey(b.ri)) && !offDuty(b)).map(b => b.id) : []);
 }
 /** The buses lit from the Center's board whose ways in are drawn (a tap on a bus's name or a group's bar), out now and
  *  not in already: eight at most, the strands there are. */

@@ -1128,6 +1128,71 @@ test('the Center\'s board names a route\'s buses (G2), and a tap on the name or 
   await expect(bus).not.toHaveClass(/\blit\b/);
 });
 
+test('the Center\'s map: the pointer on a route (its line, its bay\'s badge) lights its buses and tints its rows on the board', WIDE, async ({ page }) => {
+  // A route's run leaving in the hour, its bus staged out on it: over its badge at the bays, its bus lit and the rest of
+  // the badges back, its rows tinted; off it, all back. Then out at the streets, over its line, the same.
+  let feed = null;
+  await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => feed ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(feed) }) : r.abort());
+  await open(page, '#/');
+  const p = await onBusDay(page, () => page.evaluate(async () => {
+    const { D, nextFromHub, tripStops, familyKey } = await import('/app/data.js');
+    const { now } = await import('/app/time.js'), c = now();
+    for (const b of D.hub.bays) for (const ri of b.routes) {
+      if (D.routes[ri].op || D.hub.loops.includes(ri)) continue;
+      const t = nextFromHub(ri, 1, c)[0];
+      if (!t || t.day !== 0 || t.min - c.min > 50 || t.min < c.min + 3 || t.trip === undefined) continue;
+      const st = tripStops(t.trip), si = st[Math.min(1, st.length - 1)][1];
+      return { ri, k: familyKey(ri), trip: D.trips[t.trip], lat: D.stops[si].lat + 0.002, lon: D.stops[si].lon, hub: [D.hub.lon, D.hub.lat] };
+    }
+    return null;
+  }));
+  test.skip(!p, 'no numbered route leaving in the hour this week');
+  const t = Math.floor(Date.now() / 1000);
+  feed = { t, trips: {}, buses: [{ id: '9121', label: '9121', trip: p.trip, lat: p.lat, lon: p.lon, bearing: 90, speed: 5, ts: t - 2 }] };
+  await go(page, '#/hub');
+  await mapReady(page);
+  const bus = page.locator('.maplibregl-marker.bus[title*="bus 9121"]'), rows = page.locator(`.tcl-row[data-k="${p.k}"]`);
+  await expect(bus).toBeAttached({ timeout: 20_000 });
+  await expect(rows.first()).toBeAttached();
+  // The bays: over its badge
+  await page.evaluate(hub => window.__map.jumpTo({ center: hub, zoom: 18.2 }), p.hub);
+  const badge = page.locator(`.hbay[href="#/hub/${p.k}"]`);
+  await expect(badge).toBeVisible();
+  await settled(page);
+  await badge.hover();
+  await expect(bus).toHaveClass(/\blit\b/);
+  await expect(rows.first()).toHaveClass(/\bhov\b/);
+  await expect(badge).not.toHaveClass(/\bdim\b/);
+  await expect(page.locator('.hbay.dim').first()).toBeAttached();   // the others back
+  await page.mouse.move(5, 5);
+  await expect(bus).not.toHaveClass(/\blit\b/);
+  await expect(rows.first()).not.toHaveClass(/\bhov\b/);
+  // The streets: over its line, at a spot of it no other route's line is near and nothing is over
+  await page.evaluate(hub => window.__map.jumpTo({ center: hub, zoom: 14 }), p.hub);
+  await settled(page);
+  const spot = await page.evaluate(ri => {
+    const m = window.__map, r = m.getContainer().getBoundingClientRect();
+    const fs = m.queryRenderedFeatures({ layers: ['route-lines'] });
+    for (const f of fs.filter(f => f.properties.route === ri)) {
+      const cs = f.geometry.type === 'LineString' ? f.geometry.coordinates : f.geometry.coordinates.flat();
+      for (let i = 1; i < cs.length; i++) for (let u = 0; u < 1; u += 0.25) {
+        const q = m.project([cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * u, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * u]);
+        if (q.x < 30 || q.y < 80 || q.x > r.width - 30 || q.y > r.height - 30) continue;
+        const near = m.queryRenderedFeatures([[q.x - 10, q.y - 10], [q.x + 10, q.y + 10]], { layers: ['route-lines'] });
+        const el = document.elementFromPoint(r.left + q.x, r.top + q.y);
+        if (near.every(g => g.properties.route === ri) && el && el.tagName === 'CANVAS') return { x: r.left + q.x, y: r.top + q.y };
+      }
+    }
+    return null;
+  }, p.ri);
+  test.skip(!spot, 'no clear stretch of its line on screen');
+  await page.mouse.move(spot.x, spot.y);
+  await expect(bus).toHaveClass(/\blit\b/);
+  await expect(rows.first()).toHaveClass(/\bhov\b/);
+  await page.mouse.move(5, 5);
+  await expect(rows.first()).not.toHaveClass(/\bhov\b/);
+});
+
 test('a stop by its number, as Connect writes it (0115) or as its feed has it (115): found either way, said with its zero', PHONE, async ({ page }) => {
   await open(page);
   for (const q of ['0115', '115', 'stop 0115']) {

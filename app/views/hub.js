@@ -398,15 +398,30 @@ function whereWord(s) {
 // the map, or leaving the Center puts them back.
 let litOn = null;     // the light a tap left: { key, ids }
 let litOver = null;   // the buses under the pointer's bar, while it's there
-/** What the map lights: the buses (the bar under the pointer's, else the tapped ones'), and whose ways in it draws (the
- *  tapped ones' only: a pointer passing over the bars drew and undrew them). Null with nothing lit. */
-export const hubLit = () => litOver || litOn ? { ids: litOver || litOn.ids, ways: litOn ? litOn.ids : [] } : null;
+let litMap = null;    // the route under the pointer on the map (its line, its bay's badge): { k, keys, ids }
+/** What the map lights: the buses (the bar under the pointer's, or the route's under it on the map, else the tapped
+ *  ones'), and whose ways in it draws (the tapped ones' only: a pointer passing over the bars drew and undrew them).
+ *  Null with nothing lit. */
+export const hubLit = () => { const over = litOver || (litMap && litMap.ids); return over || litOn ? { ids: over || litOn.ids, ways: litOn ? litOn.ids : [], keys: !litOver && litMap ? litMap.keys : [] } : null; };
+/** The pointer over a route on the map, at the Center (the user, 2026-12-03: 'when i hover over a route ... does it
+ *  highlight the bus?'): its buses lit, its rows on the board tinted; none, all back. `keys` its routes (familyKey),
+ *  `ids` their buses out. The map left where it is. */
+export function hubPointAt(keys, ids) {
+  const k = keys.join(' ');
+  if ((litMap ? litMap.k : '') === k) return;
+  litMap = k ? { k, keys, ids } : null;
+  for (const r of document.querySelectorAll('.tcl-row[data-k]')) r.classList.toggle('hov', !!litMap && keys.includes(r.dataset.k));
+  tellMap(false);
+}
 const tellMap = frame => window.dispatchEvent(new CustomEvent('hublight', { detail: { frame } }));
 function pressed() { for (const x of document.querySelectorAll('[data-lit]')) { const on = !!litOn && litOn.key === x.dataset.lit; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); } }
-/** Every light put out: true when there was one (a tap on the map that only put it out does nothing more). */
+/** Every light put out: true when a tap's was (a tap on the map that only put it out does nothing more). */
 export function hubUnlight() {
-  if (!litOn && !litOver) return false;
-  litOn = null; litOver = null; pressed(); tellMap(false);
+  if (!litOn && !litOver && !litMap) return false;
+  const tapped = !!litOn;
+  litOn = null; litOver = null; litMap = null; pressed(); tellMap(false);
+  for (const r of document.querySelectorAll('.tcl-row.hov')) r.classList.remove('hov');
+  return tapped;
   return true;
 }
 window.addEventListener('hashchange', () => { if (!/^#\/hub/.test(location.hash)) hubUnlight(); });
@@ -466,7 +481,8 @@ function boardBody(st, clockNow) {
     const ww = first ? whereWord(s) : unseen(lively(t)) ? { cls: 'quiet unseen', w: 'Scheduled · bus not seen' } : { cls: 'quiet', w: 'Scheduled' }, bus = first && (s.at || s.bus);
     // A tap: its bus on the map, where there's one; else the route, its next few and its day from here.
     const href = bus ? '#/map/bus/' + encodeURIComponent(bus) : '#/hub/' + encodeURIComponent(s.k);
-    return html`<a class="tcl-row" href="${href}">${badge(t.r, 26)}<span class="tcl-to"><span class="tcl-hs">${headsign(t)}</span>${busTag(t, id)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
+    const k = familyKey(t.r);
+    return html`<a class="tcl-row${litMap && litMap.keys.includes(k) ? ' hov' : ''}" data-k="${k}" href="${href}">${badge(t.r, 26)}<span class="tcl-to"><span class="tcl-hs">${headsign(t)}</span>${busTag(t, id)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
   };
   const out = groups.map(({ g, t, rows: rs }) => {
     // How long till it goes, by the one clock (time.js): from the minute's start, 'leaving now' at its minute and past it
