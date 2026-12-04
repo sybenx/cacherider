@@ -12,7 +12,7 @@ The servers refuse requests that carry a browser Origin header, so the phone
 can't read them itself: the live relay (worker/) serves the site's notices,
 and this file, refreshed by GitHub Actions, is what the app falls back on.
 """
-import datetime, json, os, sys, time, urllib.request
+import datetime, json, os, re, sys, time, urllib.request
 
 URL = 'https://mycvtdbus.org/gtfs-rt/alerts'
 SITE = 'https://mycvtdbus.org/announcements.data'
@@ -97,11 +97,21 @@ def site():
     def epoch(t):
         try: return int(datetime.datetime.fromisoformat(t).timestamp())
         except Exception: return None
+    def link(m):
+        # The notice's own link (a survey, a page of details): the plain text drops it, the web post's markup keeps
+        # it as a link node, the app push's text spells it out.
+        for x in m.get('webAnnouncementMessages') or []:
+            u = re.search(r'"url"\s*:\s*"(https?://[^"]+)"', str((x or {}).get('displayableMarkUpText') or ''))
+            if u: return u.group(1)
+        for x in m.get('appMessage') or []:
+            u = re.search(r'https?://\S+', str((x or {}).get('overrideText') or ''))
+            if u: return u.group(0).rstrip('.,);')
+        return ''
     out = []
     for m in msgs:
         if not isinstance(m, dict): continue
         asg = m.get('assignments') or {}
-        out.append({'id': 'a%s' % m.get('id'), 'title': str(m.get('name') or '').strip(), 'text': str(m.get('text') or '').strip(), 'url': '', 'cause': '', 'effect': '',
+        out.append({'id': 'a%s' % m.get('id'), 'title': str(m.get('name') or '').strip(), 'text': str(m.get('text') or '').strip(), 'url': link(m), 'cause': '', 'effect': '',
                     'start': epoch(m.get('start')), 'end': epoch(m.get('end')), 'routeIds': [],
                     'routes': [r['shortName'] for r in asg.get('routes') or [] if isinstance(r, dict) and r.get('shortName')],
                     'stops': [str(s['id']) for s in asg.get('stops') or [] if isinstance(s, dict) and s.get('id') is not None],

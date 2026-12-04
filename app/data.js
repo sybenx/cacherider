@@ -259,7 +259,12 @@ export async function loadAlerts({ relay = true } = {}) {
     let file = null;
     try { const r = await fetch(BASE + 'data/alerts.json', { cache: 'no-cache' }); if (r.ok) file = await r.json(); } catch { /* the relay's alone */ }
     if (!j || !Array.isArray(j.alerts)) { if (!file) return; j = file; }
-    else if (file) { const have = new Set(j.alerts.map(a => a.id)); j = { ...j, alerts: [...j.alerts, ...(file.alerts || []).filter(a => a.lapsed && !have.has(a.id))] }; }
+    else if (file) {
+      const have = new Set(j.alerts.map(a => a.id)), fileUrl = new Map((file.alerts || []).filter(a => a.url).map(a => [a.id, a.url]));
+      // A notice's link from whichever read has it (a relay a deploy behind the file reads none).
+      for (const a of j.alerts) if (!a.url && fileUrl.has(a.id)) a.url = fileUrl.get(a.id);
+      j = { ...j, alerts: [...j.alerts, ...(file.alerts || []).filter(a => a.lapsed && !have.has(a.id))] };
+    }
     await load();   // the stops and routes the alerts name
     const byStop = {}, byRoute = {};
     for (const a of j.alerts) {

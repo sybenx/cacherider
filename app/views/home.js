@@ -58,7 +58,7 @@ function landing(clockNow, app) {
   // (views/test.js) waits till it's answered: one ask at a time.
   const addAsk = installTop();
   if (!addAsk) parts.push(testLine());
-  for (const a of systemAlerts(clockNow.ymd)) parts.push(html`<div class="callout alert land-alert">${icon('info', 20)}<div><b>${a.title}</b><div class="sub">${a.text}</div></div></div>`);
+  for (const a of systemAlerts(clockNow.ymd)) parts.push(html`<div class="callout alert land-alert">${icon('info', 20)}<div><b>${a.title}</b><div class="sub">${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</div></div></div>`);
   const yoursAt = parts.length;   // a detour at one of the rider's own stops goes here, at the top, once they're known (below)
   if (addAsk) parts.push(addAsk);
   const yours = [];   // [stop index, why it's theirs]

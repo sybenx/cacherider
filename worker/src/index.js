@@ -274,8 +274,15 @@ async function notices() {
   const msgs = dec(0)?.['routes/transit']?.data?.messages;
   if (!Array.isArray(msgs)) throw new Error('announcements: no messages');
   const epoch = s => typeof s === 'string' && !isNaN(Date.parse(s)) ? Math.floor(Date.parse(s) / 1000) : null;
+  // The notice's own link (a survey, a page of details): the plain text drops it, the web post's markup keeps it as a
+  // link node, the app push's text spells it out. As tools/alerts.py reads it.
+  const link = m => {
+    for (const x of m.webAnnouncementMessages || []) { const u = /"url"\s*:\s*"(https?:\/\/[^"]+)"/.exec(String(x?.displayableMarkUpText || '')); if (u) return u[1]; }
+    for (const x of m.appMessage || []) { const u = /https?:\/\/\S+/.exec(String(x?.overrideText || '')); if (u) return u[0].replace(/[.,);]+$/, ''); }
+    return '';
+  };
   const list = msgs.filter(m => m && typeof m === 'object').map(m => ({
-    id: 'a' + m.id, title: String(m.name || '').trim(), text: String(m.text || '').trim(), url: '', cause: '', effect: '',
+    id: 'a' + m.id, title: String(m.name || '').trim(), text: String(m.text || '').trim(), url: link(m), cause: '', effect: '',
     start: epoch(m.start), end: epoch(m.end), routeIds: [],
     routes: (m.assignments?.routes || []).map(r => r && r.shortName).filter(Boolean),
     stops: (m.assignments?.stops || []).map(s => s && String(s.id)).filter(Boolean),
