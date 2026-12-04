@@ -4049,6 +4049,12 @@ test('a way round along the streets: Route 3 at Canyon Road, the notice\'s dots 
   await open(page, '#/map');
   const stop = await page.evaluate(async () => { const { D } = await import('/app/data.js'); return D.stops.find(s => /^590 East Canyon/.test(s.name))?.id; });
   test.skip(!stop, 'no 590 East Canyon Rd stop in this timetable');
+  // no notice yet: the stretch the way round skips faded all the same (a ghost, skip), but no ✕ on it (nox) and the
+  // stop not closed
+  const ghost = () => page.evaluate(() => (window.__map?.getStyle().sources.lclosed?.data?.features || []).filter(f => f.properties.route !== undefined).map(f => ({ skip: f.properties.skip, nox: f.properties.nox, c: f.geometry.coordinates })));
+  await expect.poll(async () => (await ghost()).filter(g => g.skip && g.nox).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(Math.min(...(await ghost()).flatMap(g => g.c).map(p => p[1])), 'no ghost south of 200 North').toBeGreaterThan(41.7345);
+  expect(await page.evaluate(id => window.__map.getStyle().sources.stops.data.features.find(f => f.properties.id === id)?.properties.closed, stop), 'the stop not closed by the tracks').toBe(false);
   alerts = [{ id: 'a990011', title: 'Route 3-590 East Canyon Road', text: 'Due to roadwork, the stop at 590 E Canyon Road is temporarily closed.', url: '', start: T - 3600, end: T + 7 * 86400, routeIds: [], routes: ['3'], stops: [stop] }];
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
@@ -4064,8 +4070,8 @@ test('a way round along the streets: Route 3 at Canyon Road, the notice\'s dots 
   const dots = await page.evaluate(() => window.__map.getStyle().sources.lclosed.data.features.filter(f => f.properties.route !== undefined).flatMap(f => f.geometry.coordinates));
   expect(dots.length).toBeGreaterThan(0);
   expect(Math.min(...dots.map(p => p[1])), 'no dots south of 200 North').toBeGreaterThan(41.7345);
-  // fainter there: they mark only what's skipped, the way round the line to follow
-  expect(await page.evaluate(() => window.__map.getStyle().sources.lclosed.data.features.filter(f => f.properties.route !== undefined).map(f => f.properties.sure))).toEqual(expect.arrayContaining([0.35]));
+  // a ghost there (no dots): it marks only what's skipped, the way round the line to follow
+  await expect.poll(() => page.evaluate(() => window.__map.getStyle().sources.lclosed.data.features.filter(f => f.properties.route !== undefined).map(f => f.properties.skip && !f.properties.nox)), { timeout: 10000 }).toEqual(expect.arrayContaining([true]));
   await go(page, '#/map/alert/a990011');
   const card = page.locator('#mapcard.open');
   await expect(card.locator('summary')).toContainText('590 East Canyon');
