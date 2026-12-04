@@ -132,7 +132,7 @@ function oneColour(routes) {
 }
 
 // ---- service alerts: detours, closed stops, late starts, from data/alerts.json (hourly)
-export let A = { fetched: null, alerts: [], byStop: {}, byRoute: {}, loadedAt: 0 };
+export let A = { fetched: null, alerts: [], byStop: {}, byRoute: {}, seen: [], loadedAt: 0 };
 // ---- places riders go, found by name in search, each with its nearest stops. Two lists, both on the device: the
 // pamphlet's (tools/places.py), trusted, with Pool and CVTD's categories; and every named place in the valley from
 // OpenStreetMap (tools/osmplaces.py). Nothing is looked up elsewhere while a rider searches.
@@ -251,6 +251,8 @@ export const LIVE_URL = 'https://live.cacherider.com/';
 export async function loadAlerts({ relay = true } = {}) {
   try {
     let j = null;
+    // The ways round the buses have been taking (the relay's watch of their tracks, worker/src/detours.js), beside the notices.
+    const seen = relay ? loadSeen() : Promise.resolve(A.seen);
     if (relay) try { const r = await fetch(LIVE_URL + 'alerts', { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (r.ok) j = await r.json(); } catch { /* the file, then */ }
     // The file's too, beside the relay's: it keeps an alert two days after the agency drops it at its posted end
     // ('lapsed', tools/alerts.py), and the relay has only what the agency lists now.
@@ -268,8 +270,25 @@ export async function loadAlerts({ relay = true } = {}) {
       for (const id of a.stops || []) (byStop[id] ||= []).push(a);
       for (const ri of a.ri) (byRoute[ri] ||= []).push(a);
     }
-    A = { ...j, byStop, byRoute, loadedAt: relay ? Date.now() : A.loadedAt };   // the file alone is no check of the relay
+    A = { ...j, byStop, byRoute, seen: await seen, loadedAt: relay ? Date.now() : A.loadedAt };   // the file alone is no check of the relay
   } catch { /* the app is fine without alerts */ }
+}
+/** A detour seen from the buses: two of a route's runs in a row off its line the same way are a detour, whatever
+ *  Connect has said (the user, 4 Dec 2026: 'assume it's never driver habit'). The relay keeps each way round with its
+ *  run (worker/src/detours.js); a bus back along the line ends it, and one round half a route isn't one. Only the
+ *  way drawn: a report is twenty to forty seconds apart, so no stop is said closed or served from them. Kept as
+ *  they were when the relay can't be reached. */
+async function loadSeen() {
+  try {
+    const r = await fetch(LIVE_URL + 'detours', { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    if (!r.ok) return A.seen;
+    const j = await r.json();
+    await load();
+    const riOf = key => D.routeByShort[key] ?? D.routes.findIndex(x => x.short.split(' ')[0] === key);
+    return (j.detours || []).filter(d => d.streak >= 2 && Array.isArray(d.path) && d.path.length >= 2)
+      .map(d => ({ id: 'seen' + d.id, ri: [riOf(d.route)], stops: [], seen: true, runs: d.streak, path: d.path }))
+      .filter(d => d.ri[0] >= 0);
+  } catch { return A.seen; }
 }
 /** Metres from a point to a path of [lat, lon] points. */
 export function pathDistance(lat, lon, path) {

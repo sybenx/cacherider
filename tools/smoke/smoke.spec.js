@@ -23,6 +23,8 @@ const test = base.extend({
     // The real snow (holiday.js) asks the weather service, and where it can't say, the relay: never the real
     // ones from a test. Turned away unless a test answers them itself (its own route, made later, is asked first).
     await page.route(/^https:\/\/(api\.weather\.gov|om\.aarobh\.net)\//, r => r.abort());
+    // The ways round the buses are taking (the relay's /detours): none, unless a test stages its own.
+    await page.route(/^https:\/\/live\.cacherider\.com\/detours/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ t: 0, detours: [] }) }));
     await use(page);
     expect(errs, 'errors on the page').toEqual([]);
     await expect(page.getByText('Something went wrong')).toHaveCount(0);
@@ -3941,10 +3943,11 @@ test('alerts: an opened one offers notifications, Turn on sets them, ✕ puts th
   await expect(page.locator('#pushoffer')).toHaveCount(0);
 });
 
-test('a detour\'s dots tapped: a notice\'s card, its words a tap away; Back puts it away', async ({ page }, info) => {
+test('a detour\'s dots tapped: a notice\'s card, its words a tap away; Back puts it away; the buses\' way round, its own card', async ({ page }, info) => {
   // Staged, the notices made up: a route's stop closed by a notice (its stretch dotted), tapped where it's drawn, found by a
   // spot's marker put there first (the map's own sum, not the test's), the markers let through to the map for it.
-  let alerts = [];
+  let alerts = [], seen = [];
+  await page.route(/^https:\/\/live\.cacherider\.com\/detours/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ t: 0, detours: seen }) }));
   await page.route(/^https:\/\/live\.cacherider\.com\/alerts/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ fetched: new Date().toISOString(), alerts }) }));
   await page.route(/\/data\/alerts\.json/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ fetched: new Date().toISOString(), alerts }) }));
   await open(page, '#/map');
@@ -4012,6 +4015,46 @@ test('a detour\'s dots tapped: a notice\'s card, its words a tap away; Back puts
   await page.goBack();
   await expect(page).toHaveURL(/#\/map$/);
   await expect(page.locator('#mapcard')).not.toHaveClass(/\bopen\b/);
+  // The way round the buses have been taking (the relay's, two runs in a row and more): dashed off the line, its card
+  // what they've been doing and nothing of stops. One bus once that way (a run of 1) isn't drawn.
+  const way = { route: pick.own, trips: 5, first: now - 7200, last: now - 600, along: null, leaves: pick.way[0], rejoins: pick.way[3], path: pick.way, paths: [pick.way] };
+  seen = [{ ...way, id: 990002, streak: 1 }];
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  await mapReady(page);
+  await page.addStyleTag({ content: '.maplibregl-marker { pointer-events: none !important; }' });
+  await tapAt(pick.tap.lat, pick.tap.lon);
+  await expect(page).not.toHaveURL(/#\/map\/alert\/seen/);
+  seen = [{ ...way, id: 990003, streak: 4 }];
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  await mapReady(page);
+  await page.addStyleTag({ content: '.maplibregl-marker { pointer-events: none !important; }' });
+  await tapAt(pick.tap.lat, pick.tap.lon);
+  await expect(page).toHaveURL(/#\/map\/alert\/seen990003\?tap=1$/);
+  await expect(card.locator('.eyebrow')).toHaveText(/Detour/i);
+  await expect(card.locator(`a.roadroute[href="#/map/route/${encodeURIComponent(pick.short)}"]`)).toBeVisible();
+  await expect(card.locator('.seenway')).toHaveText(/^The last 4 .+ buses went this way\.$/);
+  await expect(card.getByText('Closed:')).toHaveCount(0);   // the tracks say nothing of stops
+  await page.goBack();
+  await expect(page.locator('#mapcard')).not.toHaveClass(/\bopen\b/);
+});
+
+test('a bus off its route: its trail of small squares, faint, fading once it\'s back on', PHONE, async ({ page }) => {
+  // The relay's word on a bus off its line (worker/src/index.js offRoute): its reports since it left, by its label.
+  const relay = { T: Math.floor(Date.now() / 1000), feed: null, alerts: () => [] };
+  await stageRelay(page, relay);
+  await open(page, '#/map');
+  const at = await page.evaluate(async () => { const { D } = await import('/app/data.js'); const ri = D.routeByShort['3'], s = D.stops.find(x => x.routes.includes(ri) && !x.hub); return { lat: s.lat, lon: s.lon }; });
+  const trail = [[at.lat - 0.002, at.lon + 0.002], [at.lat - 0.003, at.lon + 0.003], [at.lat - 0.004, at.lon + 0.004]];
+  const bus = { id: '9001', label: '9001', trip: '', route: '3', lat: trail[2][0], lon: trail[2][1], bearing: 0, speed: 5, ts: relay.T };
+  relay.feed = { t: relay.T, now: relay.T, buses: [bus], trips: {}, off: { 9001: trail } };
+  const crumbs = () => page.evaluate(() => (window.__map?.getStyle().sources.crumbs?.data?.features || []).map(f => [f.properties.op, f.properties.route]));
+  await expect.poll(async () => (await crumbs()).length, { timeout: 20_000 }).toBe(3);
+  expect((await crumbs())[0][0]).toBeCloseTo(0.75);
+  // Back on its line: none in the relay's word, the trail still there and fainter, not gone at once.
+  relay.T += 10; relay.feed = { ...relay.feed, t: relay.T, now: relay.T, buses: [{ ...bus, ts: relay.T }], off: {} };
+  await expect.poll(async () => { const c = await crumbs(); return c.length === 3 && c[0][0] < 0.75; }, { timeout: 20_000 }).toBe(true);
 });
 
 // A picked bus's way on (its strand), staged on the relay: `relay.alerts()` Connect's notices,

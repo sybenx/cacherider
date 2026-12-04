@@ -13,6 +13,7 @@ const NEAR = 150;      // metres from where a way round leaves or rejoins the li
 const FAR = 90;        // metres off its line: one report this far off is a way round. The samples are forty seconds apart once the
                        // feed's fetches are counted, and Route 2's way round by 300 East (fifty seconds) got one, 98 m off at its
                        // last corner (2026-10-06 15:03), under the 150 it was; GPS noise on a road is tens of metres, not ninety
+const MOST = 0.25;    // the share of its route's line a way round may go round and still be a detour
 const SAME = 200;      // metres apart two ways round can leave and rejoin and still be one
 const THROUGH = 1800;  // seconds from passing where a way round leaves to passing where it rejoins: one trip
 const END = 120;      // metres from a trip's last stop: got there (its reports twenty seconds apart, checked between them)
@@ -86,6 +87,21 @@ async function lines() {
     }
     return best;
   };
+  // The share of its route's line a way round from p to q goes round, the least of its lines that pass both, or null.
+  const share = (key, p, q) => {
+    let best = null;
+    for (const { pts, walk } of linesFor(key)) {
+      let ap = null, aq = null, ep = NEAR, eq = NEAR;
+      for (let i = 0; i < pts.length; i++) {
+        const dp = Math.hypot(pts[i][0] - p[0], pts[i][1] - p[1]), dq = Math.hypot(pts[i][0] - q[0], pts[i][1] - q[1]);
+        if (dp < ep) { ep = dp; ap = walk[i]; }
+        if (dq < eq) { eq = dq; aq = walk[i]; }
+      }
+      const total = walk[walk.length - 1];
+      if (ap !== null && aq !== null && aq > ap && total > 0 && (best === null || (aq - ap) / total < best)) best = (aq - ap) / total;
+    }
+    return best;
+  };
   // In service: a route's hours that weekday, in the agency's own time (the timetable's, by tools/reduce.py).
   const clock = clockOf(j.tz || 'America/Denver');
   const inHours = (key, ms) => {
@@ -100,7 +116,7 @@ async function lines() {
   for (const [la, lo, ...ts] of j.ends || []) { const q = xy(la, lo); for (const t of ts) ends.set(t, q); }
   // A trip id's prefix where it isn't its route's key (tools/reduce.py): the Pumpkin Walk's 'PW 1800' is 'Pumpkin'.
   const prefix = j.prefixes || {};
-  L = { xy, off, dist, between, inHours, ends, prefix, anyInHours: ms => !j.hours || Object.keys(j.hours).some(k => inHours(k, ms)) }; lAt = Date.now();
+  L = { xy, off, dist, between, share, inHours, ends, prefix, anyInHours: ms => !j.hours || Object.keys(j.hours).some(k => inHours(k, ms)) }; lAt = Date.now();
   return L;
 }
 const far = (L, p, lat, lon) => { const q = L.xy(lat, lon); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
@@ -227,6 +243,10 @@ export function watchStep(W, t, buses) {
  *  new suspect. The last three buses' ways are kept, newest first. */
 function round(W, key, on, back, path, t) {
   const p = W.L.xy(on[0], on[1]), q = W.L.xy(back[0], back[1]);
+  // Round a quarter of its route or more isn't a detour: the data, not the road (the user, 4 Dec 2026). Over 14 days
+  // the real ones went round 2 to 20% (Route 2 for the USU game, 19.9%); Route 3's 'way round' of 360 m for 4 km of
+  // its line by Center Street, 44%, was the loop measured the long way; the Blue Loop's whole loop on 22 Oct, all of it.
+  if ((W.L.share(key, p, q) ?? 0) >= MOST) return;
   // The same way round: leaving and rejoining near where it did, or, its ends a report gap off (forty seconds is
   // a few hundred metres at speed), along the same streets off the line. On 28 Nov Route 2's way round by 1400
   // North made a second record with ends 200 m from the first's, and so did each bus's that came out that far.

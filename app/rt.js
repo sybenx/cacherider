@@ -13,7 +13,7 @@ const POLL = 5000, STALE = 90000;   // each bus reports every 3 to 8 seconds; th
 const QUIET = 180, GONE = 600;
 const FROZEN = 300;   // seconds the feed's own time may lag the relay's before nothing in it is taken as live
 
-export const rt = { at: 0, t: 0, buses: [], parked: [], trips: {}, doubt: new Set(), loopMode: {}, wanted: false, fetching: false, error: null };
+export const rt = { at: 0, t: 0, buses: [], parked: [], crumbs: new Map(), trips: {}, doubt: new Set(), loopMode: {}, wanted: false, fetching: false, error: null };
 /** A bus's route as last seen on a trip: a bus that has finished (logged off its trip, on its way in) still reports,
  *  with no trip to say whose it is. Kept by it, it stays on the map, grey (rt.parked: the map's alone, nothing else
  *  counts it). */
@@ -39,6 +39,22 @@ export function setRtWanted(w) {
   // Stale and not asked lately: ask now. Not on every redraw: a feed that fails at once (no signal, a refused
   // origin) would redraw the page, the redraw ask again, and round it would go, many times a second.
   if (w && Date.now() - rt.at > POLL && Date.now() - lastTry > POLL) tick(true);
+}
+/** A bus off its route right now: its reports since it left the line, by its label (the relay's watch, worker
+ *  src/detours.js), kept while it's off and fading for CRUMB_FADE once it's back on, or gone from the relay's word.
+ *  Each { ri, pts: [[lat, lon], …], at: when last off, on: off now }. */
+export const CRUMB_FADE = 180e3;
+function trail(off, buses) {
+  const t = Date.now();
+  for (const [label, pts] of Object.entries(off || {})) {
+    const b = buses.find(x => x.label === label);
+    if (b && Array.isArray(pts) && pts.length) rt.crumbs.set(label, { ri: b.ri, pts, at: t, on: true });
+  }
+  for (const [label, c] of rt.crumbs) {
+    if (off?.[label]?.length) continue;
+    if (c.on) { c.on = false; c.at = t; }
+    if (t - c.at > CRUMB_FADE) rt.crumbs.delete(label);
+  }
 }
 export const rtStale = () => rt.at === 0 || Date.now() - rt.at > STALE;
 // A tab back in view (hidden, its polling stops): the feed asked for at once, not on the interval's next beat.
@@ -181,6 +197,7 @@ async function tick(force) {
     }
     for (const [k, ms] of left) if (t0 - ms > 600000) left.delete(k);
     for (const ri of D.hub.loops || []) watchLoop(ri, trips, buses, t0);
+    trail(j.off, buses);
     rt.trips = trips; rt.buses = buses; rt.parked = parked; rt.t = j.t; rt.at = Date.now(); rt.error = null;
     if (Date.now() - earlyAt > 60000) { earlyAt = Date.now(); fetchEarly(); }
   } catch (e) {

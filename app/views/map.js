@@ -8,7 +8,7 @@ import { busName, daysOffNote, routeName, html, icon, timedMark, badge, badges, 
 import { nearMe, morph } from '../main.js';
 import { nearestTo, whereabouts, spotKey, spotOf, atPath, byWalk, walkWay, steepImage } from '../geo.js';
 import { U, live, busNext, stopRowU, nearestUSU, chip, meter, liveTag, heading, loadWords, isStale, lastSeen, offNote, hours, untilWords } from '../usu.js';
-import { rt, findBus, offDuty, busNth, busOn, busStops, busPlace, nextStopOf, lateWords, heldAt, busDelay, rtStale, rtSeen, predict, leftEarly, earlyToday, HUB_IN, AT_STOP } from '../rt.js';
+import { rt, CRUMB_FADE, findBus, offDuty, busNth, busOn, busStops, busPlace, nextStopOf, lateWords, heldAt, busDelay, rtStale, rtSeen, predict, leftEarly, earlyToday, HUB_IN, AT_STOP } from '../rt.js';
 import { bays, hubSheet, mount as hubMount, hubLit, hubUnlight, hubPointAt } from './hub.js';
 import { routeDay, dayPick, dayRow, mountStrip } from './strip.js';
 import { results as searchResults, forMap, placeRows } from './find.js';
@@ -133,6 +133,8 @@ function style(sat = true) {
       stops: { type: 'geojson', data: stopsGeo() },
       lines: { type: 'geojson', data: drawn.lines || { type: 'FeatureCollection', features: [] } },
       lclosed: { type: 'geojson', data: drawn.closed || { type: 'FeatureCollection', features: [] } },
+      seen: { type: 'geojson', data: seenGeo() },
+      crumbs: { type: 'geojson', data: crumbsGeo() },
       spot: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       runs: { type: 'geojson', lineMetrics: true, data: { type: 'FeatureCollection', features: [] } },   // the way on from a picked bus or stop, fading along itself
       ustops: { type: 'geojson', data: usuStopsGeo() },
@@ -184,6 +186,14 @@ function style(sat = true) {
       // A detour: between the served stops either side of a closed run, the line goes to dots over a paper casing.
       // Each dot wears a thin halo in the map's colour, so it reads even on its own route's other pass, while the
       // gaps still show whatever runs underneath. The halo is 1.7× the dot with the dash scaled to match, so they align.
+      // A bus off its route right now: a small square a report where it's been since it left the line, in its route's
+      // colour, faint, and gone a few minutes after it's back on. One bus, so lighter than a way round two runs have
+      // taken (seen-ways), and that lighter than a notice's dots: squares, as dots are a notice's closed stretch.
+      { id: 'off-crumbs', type: 'symbol', source: 'crumbs', minzoom: 12, layout: { 'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': ['get', 'op'] } },
+      // A way round the buses have been taking (two runs in a row, the relay's watch): dashes in its route's colour,
+      // off its line, beside the notices' dots on the line it leaves. Lighter than a notice's dots, thinner, fainter and no
+      // halo (the user, 4 Dec 2026: 'alert detours should have more weight than detected ones').
+      { id: 'seen-ways', type: 'line', source: 'seen', layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': townFade(['get', col], ['get', col === 'dcolor' ? 'dgone' : 'gone']), 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.9, 14, 2.1, 17, 3.6], 'line-dasharray': [2, 2.5], 'line-opacity': 0.55 } },
       { id: 'route-closed-halo', type: 'line', source: 'lclosed', layout: { 'line-cap': 'round' }, paint: { 'line-color': flavor === 'dark' ? '#101214' : '#f2f2f3', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.55, 14, 5.95, 17, 10.2], 'line-dasharray': [0, 2.2 / 1.7] } },
       { id: 'route-closed', type: 'line', source: 'lclosed', layout: { 'line-cap': 'round' }, paint: { 'line-color': townFade(['get', col], ['get', col === 'dcolor' ? 'dgone' : 'gone']), 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 14, 3.5, 17, 6], 'line-dasharray': [0, 2.2], 'line-opacity': ['coalesce', ['get', 'sure'], 0.9] } },
       { id: 'usu-selected', type: 'circle', source: 'ustops', filter: ['==', ['get', 'id'], ''], paint: { 'circle-radius': 12, 'circle-opacity': 0, 'circle-stroke-color': flavor === 'dark' ? '#94bce3' : '#5980a6', 'circle-stroke-width': 3 } },
@@ -252,6 +262,37 @@ function stopInks(dk, ri) {
 /** The stretches of route between the served stops either side of each closed run, cut from the drawn shapes: the dotted lines to
  *  draw, and per shape the along-shape gaps where its solid line is left out, so a route sharing the road underneath
  *  still shows through the dots. */
+/** Each bus off its route now, a point a report (rt.js trail): faint while it's off, fading out once it's back. */
+function crumbsGeo() {
+  const t = Date.now(), d = dark(), features = [];
+  for (const [label, c] of rt.crumbs) {
+    const r = D.routes[c.ri];
+    if (!r) continue;
+    const op = 0.75 * (c.on ? 1 : Math.max(0, 1 - (t - c.at) / CRUMB_FADE)), img = 'crumb-' + (d ? lift('#' + r.color) : sinkLine('#' + r.color)).slice(1);
+    for (const [la, lo] of c.pts) features.push({ type: 'Feature', properties: { img, op, route: c.ri, bus: label }, geometry: { type: 'Point', coordinates: [lo, la] } });
+  }
+  return { type: 'FeatureCollection', features };
+}
+/** A bus's trail's square, 3 px, crisp: one a route colour, in this map's flavour. */
+function makeCrumbs(m) {
+  const d = dark();
+  for (const r of D.routes) {
+    const hex = (d ? lift('#' + r.color) : sinkLine('#' + r.color)).slice(1), id = 'crumb-' + hex;
+    if (m.hasImage(id)) continue;
+    const data = new Uint8Array(36), rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+    for (let i = 0; i < 9; i++) data.set([...rgb, 255], i * 4);
+    m.addImage(id, { width: 3, height: 3, data }, { pixelRatio: 1 });
+  }
+}
+/** The ways round the buses have been taking, as lines in their routes' colours (data.js loadSeen). */
+function seenGeo() {
+  return { type: 'FeatureCollection', features: (A.seen || []).flatMap(d => {
+    const r = D.routes[d.ri[0]];
+    if (!r) return [];
+    const lc = sinkLine('#' + r.color), dc = lift('#' + r.color);
+    return [{ type: 'Feature', properties: { color: lc, dcolor: dc, gone: faded(lc, false), dgone: faded(dc, true), done: doneToday().routes.has(d.ri[0]), route: d.ri[0], why: d.id }, geometry: { type: 'LineString', coordinates: d.path.map(([la, lo]) => [lo, la]) } }];
+  }) };
+}
 function closedSegments(fc) {
   const ymd = now().ymd;
   const byRoute = {};   // route index → set of closed stop ids
@@ -636,12 +677,13 @@ function openDetour(ids, tap) {
   if (tap) return;
   const b = new maplibregl.LngLatBounds(), at = id => { const si = D.stopById[id]; if (si !== undefined) b.extend([D.stops[si].lon, D.stops[si].lat]); };
   for (const x of items) for (const id of x.stops || []) at(id);
+  for (const x of items) for (const [la, lo] of x.path || []) b.extend([lo, la]);   // a way round the buses take: where it goes
   if (b.isEmpty()) for (const ri of ris) b.extend(routeBounds(ri));   // a notice naming no stop: its routes
   frame(b, { maxZoom: 16, duration: 700 });   // it was a flat 80 px: under a phone's sheet and the search bar
 }
 /** The notices by their ids. Null while one of them isn't in. */
 function detourOf(ids) {
-  const items = ids.map(id => A.alerts.find(a => a.id === id));
+  const items = ids.map(byId);
   return items.every(Boolean) ? items : null;
 }
 /** A detour's routes, one of a timetable's halves (16 AM and PM): the half on the road now or next. */
@@ -652,9 +694,11 @@ function detourCard(items, ris, tap = false) {
   const card = col.querySelector('#mapcard');
   const links = ids => ids.filter(id => D.stopById[id] !== undefined).map(id => D.stops[D.stopById[id]]).map(t => html`<a href="#/stop/${t.id}">${t.name}</a>`).reduce((acc, x, i) => acc.concat(i ? [' · ', x] : [x]), []);
   const known = a => (a.stops || []).filter(id => D.stopById[id] !== undefined);
-  const kind = items.some(a => /detour/i.test(a.title + ' ' + a.text)) ? 'Detour' : items.flatMap(known).length > 1 ? 'Stops closed' : 'Stop closed';
+  const kind = items.some(a => a.seen || /detour/i.test(a.title + ' ' + a.text)) ? 'Detour' : items.flatMap(known).length > 1 ? 'Stops closed' : 'Stop closed';
   const rows = html`<div class="roadroutes">${ris.map(ri => { const r = D.routes[ri]; return html`<a class="roadroute" href="#/map/route/${encodeURIComponent(r.short)}">${badge(ri, 30)}<span class="mid"><span class="name">${routeName(ri, false)}</span>${r.desc ? html`<span class="sub">${r.desc.replace(/^.*? - /, '').replace(/,\s*/g, ' · ')}</span>` : ''}</span><span class="whole">${isLoop(ri) ? 'Whole loop' : 'Whole route'}${icon('fwd', 16)}</span></a>`; })}</div>`;
-  const notice = a => html`<details class="callout alert rs-alert"><summary>${icon('ban', 20)}<b>${a.title}</b><span class="more">More</span></summary><div class="sub">${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</div></details>
+  // A way round seen from the buses: what they've been doing, in a line, and nothing said of stops (a report is
+  // twenty to forty seconds apart: the tracks can't say which a bus passed).
+  const notice = a => a.seen ? html`<p class="callout seenway">${icon('route', 20)}<span>The last ${a.runs} ${routeName(a.ri[0], false)} buses went this way.</span></p>` : html`<details class="callout alert rs-alert"><summary>${icon('ban', 20)}<b>${a.title}</b><span class="more">More</span></summary><div class="sub">${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</div></details>
       ${known(a).length ? html`<p class="muted">Closed: ${links(known(a))}</p>` : ''}`;
   card.innerHTML = html`<div class="grip"></div><div class="head"><span class="eyebrow">${kind}</span>${rows}</div>
     <div class="detourcard">${items.map(x => html`<div class="ditem">${notice(x)}</div>`)}${html.raw(offerHTML())}</div>`.s;
@@ -671,7 +715,7 @@ function detourCard(items, ris, tap = false) {
  *  nearest, a few px either way, not every one in a thumb's reach; none where a route's solid line is clearly nearer
  *  (a tap on the road beside a detour, at the town's zoom a thumb's reach is a few blocks: the road's card). */
 function dotsNear(p, r) {
-  const layers = ['route-closed'].filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
+  const layers = ['route-closed', 'seen-ways'].filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
   const solid = ['route-hover', 'route-on', 'route-lines', 'usu-line-on', 'usu-lines'].filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
   if (!layers.length) return [];
   const off = g => {   // px from the point to the line
@@ -697,7 +741,9 @@ function dotsNear(p, r) {
   return ids;
 }
 /** A detour's routes by its id, a notice's or a way round's. */
-const routesOfId = id => { const x = A.alerts.find(a => a.id === id); return x ? alertRoutes(x) : []; };
+const routesOfId = id => { const x = byId(id); return x ? alertRoutes(x) : []; };
+/** A notice, or a way round seen from the buses, by its id. */
+const byId = id => A.alerts.find(a => a.id === id) || (A.seen || []).find(d => d.id === id);
 /** The route lines as last drawn: a restyle (light to dark, say) starts from them, so the routes never blink out
  *  while they're worked out again. */
 const drawn = { lines: null, closed: null, key: null, cut: null, cutKey: null };
@@ -707,7 +753,7 @@ const drawn = { lines: null, closed: null, key: null, cut: null, cutKey: null };
  *  passed (linesKeyOf): those move with the buses. */
 function closedKeyOf(clockNow) {
   const d = doneToday(clockNow);
-  return clockNow.ymd + [...offSeason(clockNow)].join() + '|' + [...d.stops].join() + '|' + [...d.loops].join() + d.pool + JSON.stringify([...d.wears]) + [...d.routes].join() + '|' + [...loopsOut()].sort().join() + JSON.stringify(activeAlerts(clockNow.ymd).map(a => [a.ri || [], a.stops || []]));
+  return clockNow.ymd + [...offSeason(clockNow)].join() + '|' + [...d.stops].join() + '|' + [...d.loops].join() + d.pool + JSON.stringify([...d.wears]) + [...d.routes].join() + '|' + [...loopsOut()].sort().join() + JSON.stringify(activeAlerts(clockNow.ymd).map(a => [a.ri || [], a.stops || []])) + '|' + (A.seen || []).map(d => d.id + ':' + d.runs + ':' + d.path.length).join();
 }
 /** What the route lines' faded stretches are drawn from: each stretch the day's last bus has passed, and on the one
  *  it's on, where it is, to a hundred metres or so and a tenth of the way. Kept out of closedKeyOf: in it, every word
@@ -739,6 +785,7 @@ async function loadShapes(m = map, all = true) {
   if (m.getSource('lines')) m.getSource('lines').setData(drawn.lines);
   if (!all) return;
   if (m.getSource('lclosed')) m.getSource('lclosed').setData(drawn.closed);
+  if (m.getSource('seen')) m.getSource('seen').setData(seenGeo());
   if (wantSeen && location.hash === wantSeen.hash) openDetour(wantSeen.ids, wantSeen.tap);
 }
 /** Alerts came or the day turned: redraw the hollow stops and the dotted stretches on both maps. The last buses only
@@ -807,7 +854,7 @@ async function made(app) {
   placeControls();
   WIDE.addEventListener('change', placeControls);
   squaresOnDemand(map);
-  map.on('load', () => { ready = true; zoomBias = biasOf(map.getContainer()); applyBias(); markNear(nearIds, nearBy); addUsuImages(); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); loadShapes(); searchKey = null; searchMarks(wantMarks); applySelection(); if (app.geo) placeMe(app.geo); map.resize(); liveUpdate(app); busScale(); if (focusRoute !== undefined) routeTimesSoon(focusRoute, now()); });
+  map.on('load', () => { ready = true; zoomBias = biasOf(map.getContainer()); applyBias(); markNear(nearIds, nearBy); addUsuImages(); makeCrumbs(map); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); loadShapes(); searchKey = null; searchMarks(wantMarks); applySelection(); if (app.geo) placeMe(app.geo); map.resize(); liveUpdate(app); busScale(); if (focusRoute !== undefined) routeTimesSoon(focusRoute, now()); });
   map.on('idle', () => (window.requestIdleCallback || (f => setTimeout(f, 200)))(warmViews, { timeout: 2000 }));
   map.on('zoom', busScale);
   // The map's turn, for a bus's number to turn back by (app.css .bus-num): at every frame of a twist, not at its end,
@@ -1012,7 +1059,7 @@ async function made(app) {
   for (const id of ['stops', 'stops-lit', 'stops-near']) { map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer'); map.on('mouseleave', id, () => map.getCanvas().style.cursor = ''); }
   // The look changed (the toggle, or the phone's while following it): the basemap follows without a reload.
   let bigFlavor = flavorName;   // its own, as the stop page's small map keeps its
-  window.addEventListener('themechange', () => { const f = dark() ? 'dark' : 'light'; if (f !== bigFlavor) { bigFlavor = f; ready = false; map.setStyle(style(), { diff: false }); map.once('style.load', () => { ready = true; applyBias(); addUsuImages(); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); paperKept = null; labelsHeard = false; searchKey = null; runsKey = null; searchMarks(wantMarks); if (hubOn) { hubOn = false; for (const m of hubMarks.values()) m.marker.remove(); hubMarks.clear(); } loadShapes(); applySelection(); showSat(sat); markNear(nearIds, nearBy); if (spotUp) setSpot(spotShown); /* a spot's disc: the new style's source starts empty, and the pin and card stayed without it */ if (MT.R) { MT.key = null; drawRun(MT); } if (JR) { jrKey = null; window.dispatchEvent(new HashChangeEvent('hashchange')); } }); } });
+  window.addEventListener('themechange', () => { const f = dark() ? 'dark' : 'light'; if (f !== bigFlavor) { bigFlavor = f; ready = false; map.setStyle(style(), { diff: false }); map.once('style.load', () => { ready = true; applyBias(); addUsuImages(); makeCrumbs(map); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); paperKept = null; labelsHeard = false; searchKey = null; runsKey = null; searchMarks(wantMarks); if (hubOn) { hubOn = false; for (const m of hubMarks.values()) m.marker.remove(); hubMarks.clear(); } loadShapes(); applySelection(); showSat(sat); markNear(nearIds, nearBy); if (spotUp) setSpot(spotShown); /* a spot's disc: the new style's source starts empty, and the pin and card stayed without it */ if (MT.R) { MT.key = null; drawRun(MT); } if (JR) { jrKey = null; window.dispatchEvent(new HashChangeEvent('hashchange')); } }); } });
   wireChrome(app);
   wireGrip(app);
 }
@@ -2176,7 +2223,7 @@ function applySelection() {
   // A lit route's timed stops ringed; none with nothing lit, the whole valley's would be clutter.
   map.setFilter('stops-tp', ['in', ['get', 'id'], ['literal', JR ? [] : D.stops.filter((s, i) => [...lit].some(ri => timed(i, ri))).map(s => s.id)]]);
   const ownClosed = JR ? JR.routes : [...new Set([...lit, ...routesInPlay()])];   // a bus's or a stop's too
-  for (const id of ['route-closed', 'route-closed-halo']) map.setFilter(id, ownClosed.length ? ['in', ['get', 'route'], ['literal', ownClosed]] : null);
+  for (const id of ['route-closed', 'route-closed-halo', 'seen-ways', 'off-crumbs']) map.setFilter(id, ownClosed.length ? ['in', ['get', 'route'], ['literal', ownClosed]] : null);
   // A route or bus lit: the stops it passes without calling at faded back, so a stop on its line that isn't its (8 up
   // Main past the Green Loop's) doesn't read as one it stops at.
   // A shuttle loop lit (its page, its bus) the same: the other loops' stops and Connect's faded, but for the Connect
@@ -2296,7 +2343,7 @@ function quiet() {
 // dots and times, all converging on one block, are put away, and the buses standing in their bays with them (each
 // drawn on its badge). Badges that land on one another are eased apart on the screen, afresh at each zoom.
 const HUB_Z = 17.5;
-const HUB_HIDE = ['route-hover', 'usu-hover', 'stops-tp', 'route-lines', 'route-on', 'route-arrows', 'route-arrows-all', 'runs-arrows', 'route-closed', 'route-closed-halo', 'route-times', 'stops', 'stops-lit', 'stops-maybe', 'stop-labels', 'place-labels'];
+const HUB_HIDE = ['route-hover', 'usu-hover', 'stops-tp', 'route-lines', 'route-on', 'route-arrows', 'route-arrows-all', 'runs-arrows', 'route-closed', 'route-closed-halo', 'seen-ways', 'off-crumbs', 'route-times', 'stops', 'stops-lit', 'stops-maybe', 'stop-labels', 'place-labels'];
 let hubOn = false, hubBay = null, dayLit = null, dayOn = null, hubMarks = new Map();   // the view's on; the route picked (#/hub/<k>); badges by route
 let faintAt = null;   // the style the stops were made faint in, while the Center's board is up; null when they're as drawn
 let hubTurned = false, northDue = false;   // the Center framed south-up by fitHub; north to come back once the move ends
@@ -3388,6 +3435,7 @@ export function liveUpdate(app) {
   if (U && uAge < U_GONE) for (const b of live.buses) place(b, 'u', () => [uQuiet ? OFF_GREY : uink(b.ri), U.routes[b.ri].name + ' · bus ' + b.name + (uQuiet ? ' · not reporting, last heard from at ' + lastSeen() : '')]);
   if (!rtStale()) for (const b of [...rt.buses, ...rt.parked]) place(b, 'c', () => { const off = offDuty(b); return [off ? OFF_GREY : dark() ? lift('#' + D.routes[b.ri].color) : '#' + D.routes[b.ri].color, routeName(b.ri, false) + ' · bus ' + b.label + (off ? ' · ' + off.toLowerCase() : (n => n ? ' · ' + busName(b.ri, n.n) : '')(busNth(b)))]; });
   for (const [id, m] of busMarkers) if (!seen.has(id)) { if (m.anim) cancelAnimationFrame(m.anim); m.marker.remove(); busMarkers.delete(id); }
+  if (ready && map.getSource('crumbs')) map.getSource('crumbs').setData(crumbsGeo());   // the trails of buses off their routes
   if (wantIn && busMarkers.has(wantIn) && /^#\/map\/bus\//.test(location.hash)) busIn(wantIn, app);
   if (wantRing && busMarkers.has(wantRing)) ringBus(wantRing);
   if (hubOn) { hubBadges(); hubBuses(); }

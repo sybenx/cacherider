@@ -113,7 +113,7 @@ export default {
     const hit = await caches.default.match(new Request(url.origin + '/'));
     if (hit && !only) return new Response(hit.body, { headers: { ...cors, ...JSON_TTL } });
     try {
-      if (!only) return new Response(await (await whole(ctx, url.origin)).body, { headers: { ...cors, ...JSON_TTL } });
+      if (!only) return new Response(await (await whole(ctx, url.origin, env)).body, { headers: { ...cors, ...JSON_TTL } });
       let out;
       if (hit) out = await hit.json();
       else {
@@ -121,7 +121,7 @@ export default {
         // root's; this asker waits on the tracker a second at most. The agency's feeds take 2 to 8 seconds some
         // minutes (16 Oct): slower than FEED_SLOW, or failing, the last answer made at this edge does, while the
         // feed's own clock has it inside Headway's 90 seconds, and this one is made on for the next asker.
-        const making = whole(ctx, url.origin);
+        const making = whole(ctx, url.origin, env);
         let made = await Promise.race([making, wait(FEED_SLOW)]).catch(e => null);
         if (!made) {
           const last = await caches.default.match(new Request(url.origin + '/?last'));
@@ -145,10 +145,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // The whole answer from the feeds, { out, body }: out as soon as they're decoded, body (and the edge's cache) once
 // the tracker site has filled in. Kept twice: for the TTL, everyone's answer, and for LAST, the one a few stops'
 // answer falls back on while the feeds are slow. Made on past an asker that doesn't wait for it.
-function whole(ctx, origin) {
+function whole(ctx, origin, env) {
   const made = (async () => {
-    const [vp, tu] = await Promise.all([feed('vehiclepositions'), feed('tripupdates')]);
+    const [vp, tu, off] = await Promise.all([feed('vehiclepositions'), feed('tripupdates'), offRoute(env)]);
     const out = decode(vp, tu);
+    if (off) out.off = off;
     if (!Object.keys(out.trips).length && out.buses.some(b => b.trip)) await keepTrips(out, origin);
     // Detoured buses aren't in the feed, so the tracker site fills them in for every answer.
     const body = fillIn(out, false).catch(e => { /* the feed's own buses still go out */ }).then(() => {
@@ -161,6 +162,24 @@ function whole(ctx, origin) {
   })();
   ctx.waitUntil(made.then(m => m.body, e => { /* the asker has the error, or the last answer */ }));
   return made;
+}
+// Where each bus off its route right now has been since it left it, by its label: [[lat, lon], …] a report, as the
+// detour watch keeps them (src/detours.js, its state written once a minute; a bus out of service has none). The
+// app draws them as a trail, the bus's way round as it goes. Read at most every thirty seconds in an isolate, the
+// state changing once a minute: one row, and no write.
+let offKept = null, offAt = 0;
+async function offRoute(env) {
+  if (!env?.TRACKS) return null;
+  if (Date.now() - offAt < 30e3) return offKept;
+  offAt = Date.now();
+  try {
+    const r = await env.TRACKS.prepare("SELECT v FROM state WHERE k = 'buses'").first();
+    const buses = r ? JSON.parse(r.v) : {};
+    const off = {};
+    for (const [label, b] of Object.entries(buses)) if (b.off?.length && !b.done) off[label] = b.off.map(([la, lo]) => [+la.toFixed(5), +lo.toFixed(5)]);
+    offKept = off;
+  } catch (e) { /* none said */ }
+  return offKept;
 }
 // The agency's trip feed comes back empty now and then while its buses are out on their trips (19 Oct, 2:42 PM: a
 // bare header, every bus live): passed on, every time read as the timetable's for the poll, and Headway, which keeps
