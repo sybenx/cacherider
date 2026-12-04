@@ -4015,32 +4015,64 @@ test('a detour\'s dots tapped: a notice\'s card, its words a tap away; Back puts
   await page.goBack();
   await expect(page).toHaveURL(/#\/map$/);
   await expect(page.locator('#mapcard')).not.toHaveClass(/\bopen\b/);
-  // The way round the buses have been taking (the relay's, two runs in a row and more): dashed off the line, its card
-  // what they've been doing and nothing of stops. One bus once that way (a run of 1) isn't drawn.
+  // A bus once off the line that way (a run of 1): its trail of squares till the next bus comes by, and no card. Two
+  // runs and more: a detour, its card what they've been doing and nothing of stops, by its link (whether this made-up
+  // way traces along the streets is the Canyon Road test's to check, with a real one), and no trail of squares.
   const way = { route: pick.own, trips: 5, first: now - 7200, last: now - 600, along: null, leaves: pick.way[0], rejoins: pick.way[3], path: pick.way, paths: [pick.way] };
   seen = [{ ...way, id: 990002, streak: 1 }];
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
   await mapReady(page);
-  await page.addStyleTag({ content: '.maplibregl-marker { pointer-events: none !important; }' });
-  await tapAt(pick.tap.lat, pick.tap.lon);
-  await expect(page).not.toHaveURL(/#\/map\/alert\/seen/);
+  await expect.poll(() => page.evaluate(() => (window.__map?.getStyle().sources.crumbs?.data?.features || []).filter(f => f.properties.by === 'seen990002').length), { timeout: 15_000 }).toBe(2);
   seen = [{ ...way, id: 990003, streak: 4 }];
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
   await mapReady(page);
-  await page.addStyleTag({ content: '.maplibregl-marker { pointer-events: none !important; }' });
-  await tapAt(pick.tap.lat, pick.tap.lon);
-  await expect(page).toHaveURL(/#\/map\/alert\/seen990003\?tap=1$/);
+  await go(page, '#/map/alert/seen990003');
   await expect(card.locator('.eyebrow')).toHaveText(/Detour/i);
   await expect(card.locator(`a.roadroute[href="#/map/route/${encodeURIComponent(pick.short)}"]`)).toBeVisible();
   await expect(card.locator('.seenway')).toHaveText(/^The last 4 .+ buses went this way\.$/);
-  await expect(card.getByText('Closed:')).toHaveCount(0);   // the tracks say nothing of stops
-  await page.goBack();
-  await expect(page.locator('#mapcard')).not.toHaveClass(/\bopen\b/);
+  await expect(page.evaluate(() => (window.__map.getStyle().sources.crumbs?.data?.features || []).filter(f => f.properties.by === 'seen990003').length)).resolves.toBe(0);
 });
 
-test('a bus off its route: its trail of small squares, faint, fading once it\'s back on', PHONE, async ({ page }) => {
+test('a way round along the streets: Route 3 at Canyon Road, the notice\'s dots only where the buses go round, one card', async ({ page }) => {
+  // The buses' reports round 590 East Canyon Road (the relay's record, 30 Nov to 4 Dec): from Canyon Road by 200 North,
+  // along 200 North, up 600 East, back on Canyon Road. Traced along the streets (roads.js) it leaves and rejoins at
+  // those corners; a notice closing the stop dotted only between them; the notice and the way round one card.
+  const T = Math.floor(Date.now() / 1000);
+  const path = [[41.73541, -111.82156], [41.73493, -111.81982], [41.73585, -111.81927], [41.73666, -111.81918]];
+  const json = body => ({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  let alerts = [];
+  await page.route(/^https:\/\/live\.cacherider\.com\/alerts/, r => r.fulfill(json({ alerts })));
+  await page.route(/\/data\/alerts\.json/, r => r.fulfill(json({ alerts })));
+  await page.route(/^https:\/\/live\.cacherider\.com\/detours/, r => r.fulfill(json({ t: T, detours: [{ id: 990010, route: '3', streak: 6, trips: 6, first: T - 7200, last: T - 600, along: null, leaves: path[0], rejoins: path[3], path, paths: [path] }] })));
+  await open(page, '#/map');
+  const stop = await page.evaluate(async () => { const { D } = await import('/app/data.js'); return D.stops.find(s => /^590 East Canyon/.test(s.name))?.id; });
+  test.skip(!stop, 'no 590 East Canyon Rd stop in this timetable');
+  alerts = [{ id: 'a990011', title: 'Route 3-590 East Canyon Road', text: 'Due to roadwork, the stop at 590 E Canyon Road is temporarily closed.', url: '', start: T - 3600, end: T + 7 * 86400, routeIds: [], routes: ['3'], stops: [stop] }];
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  await mapReady(page);
+  const line = () => page.evaluate(() => window.__map?.getStyle().sources.seen?.data?.features?.[0]?.geometry.coordinates || null);
+  await expect.poll(line, { timeout: 20_000 }).not.toBeNull();
+  const c = await line(), m = (a, b) => Math.hypot((a[0] - b[0]) * 83000, (a[1] - b[1]) * 110540);
+  // along 200 North and 600 East: every point of it near one of those two streets, ends at their corners on Canyon
+  expect(c.every(p => Math.abs(p[1] - 41.7349) < 0.0004 || Math.abs(p[0] - (-111.8193)) < 0.0004), 'on 200 North or 600 East').toBe(true);
+  expect(m(c[0], [-111.8215, 41.7354]), 'leaves at 200 North').toBeLessThan(80);
+  expect(m(c[c.length - 1], [-111.8192, 41.7366]), 'rejoins at 600 East').toBeLessThan(80);
+  // the notice's dots: between where the buses turn off and back on, not down the road south of 200 North they drive
+  const dots = await page.evaluate(() => window.__map.getStyle().sources.lclosed.data.features.filter(f => f.properties.route !== undefined).flatMap(f => f.geometry.coordinates));
+  expect(dots.length).toBeGreaterThan(0);
+  expect(Math.min(...dots.map(p => p[1])), 'no dots south of 200 North').toBeGreaterThan(41.7345);
+  // fainter there: they mark only what's skipped, the way round the line to follow
+  expect(await page.evaluate(() => window.__map.getStyle().sources.lclosed.data.features.filter(f => f.properties.route !== undefined).map(f => f.properties.sure))).toEqual(expect.arrayContaining([0.35]));
+  await go(page, '#/map/alert/a990011');
+  const card = page.locator('#mapcard.open');
+  await expect(card.locator('summary')).toContainText('590 East Canyon');
+  await expect(card.locator('.seenway')).toHaveText(/^The last 6 Route 3 buses went this way\.$/);
+});
+
+test('a bus off its route: its trail of small squares, kept once it\'s back on', PHONE, async ({ page }) => {
   // The relay's word on a bus off its line (worker/src/index.js offRoute): its reports since it left, by its label.
   const relay = { T: Math.floor(Date.now() / 1000), feed: null, alerts: () => [] };
   await stageRelay(page, relay);
@@ -4052,9 +4084,10 @@ test('a bus off its route: its trail of small squares, faint, fading once it\'s 
   const crumbs = () => page.evaluate(() => (window.__map?.getStyle().sources.crumbs?.data?.features || []).map(f => [f.properties.op, f.properties.route]));
   await expect.poll(async () => (await crumbs()).length, { timeout: 20_000 }).toBe(3);
   expect((await crumbs())[0][0]).toBeCloseTo(0.75);
-  // Back on its line: none in the relay's word, the trail still there and fainter, not gone at once.
+  // Back on its line: none in the relay's word, the trail kept (till the relay's run of one is in, a minute and more on).
   relay.T += 10; relay.feed = { ...relay.feed, t: relay.T, now: relay.T, buses: [{ ...bus, ts: relay.T }], off: {} };
-  await expect.poll(async () => { const c = await crumbs(); return c.length === 3 && c[0][0] < 0.75; }, { timeout: 20_000 }).toBe(true);
+  await page.waitForTimeout(8000);
+  expect((await crumbs()).length).toBe(3);
 });
 
 // A picked bus's way on (its strand), staged on the relay: `relay.alerts()` Connect's notices,

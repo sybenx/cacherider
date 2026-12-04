@@ -273,6 +273,10 @@ export async function loadAlerts({ relay = true } = {}) {
     A = { ...j, byStop, byRoute, seen: await seen, loadedAt: relay ? Date.now() : A.loadedAt };   // the file alone is no check of the relay
   } catch { /* the app is fine without alerts */ }
 }
+/** When the relay's ways round were last heard. */
+export let waysAt = 0;
+/** The relay's ways round asked again (a bus just back on its line: its run is written within a minute). */
+export async function refreshSeen() { const seen = await loadSeen(); A = { ...A, seen }; }
 /** A detour seen from the buses: two of a route's runs in a row off its line the same way are a detour, whatever
  *  Connect has said (the user, 4 Dec 2026: 'assume it's never driver habit'). The relay keeps each way round with its
  *  run (worker/src/detours.js); a bus back along the line ends it, and one round half a route isn't one. Only the
@@ -285,8 +289,11 @@ async function loadSeen() {
     const j = await r.json();
     await load();
     const riOf = key => D.routeByShort[key] ?? D.routes.findIndex(x => x.short.split(' ')[0] === key);
-    return (j.detours || []).filter(d => d.streak >= 2 && Array.isArray(d.path) && d.path.length >= 2)
-      .map(d => ({ id: 'seen' + d.id, ri: [riOf(d.route)], stops: [], seen: true, runs: d.streak, path: d.path }))
+    waysAt = Date.now();
+    // A run of one: one bus round that way, its trail kept till the next bus by (the user: 'breadcrumbs should last
+    // until another bus comes by'); two or more: a detour. Over (a bus back along the line, 0): nothing.
+    return (j.detours || []).filter(d => d.streak >= 1 && Array.isArray(d.path) && d.path.length >= 2)
+      .map(d => ({ id: 'seen' + d.id, ri: [riOf(d.route)], stops: [], seen: true, runs: d.streak, last: d.last, path: d.path }))
       .filter(d => d.ri[0] >= 0);
   } catch { return A.seen; }
 }

@@ -2,7 +2,7 @@
 // (the tracker refuses browser requests; see worker/). Bus positions for the map,
 // and predicted times for every stop a trip is yet to reach, so a row can say
 // "Live · 3 min late" instead of "Scheduled". Polled while a live screen is open.
-import { D, setLive, distance, bearing, LIVE_URL, tripStops, tripEnd, tripRoute, staysOn, familyKey, timesOn, serviceSpan, nextTrip, prevTrip, busOf, closedRoutes, timed, keptOn } from './data.js';
+import { D, A, waysAt, refreshSeen, setLive, distance, bearing, LIVE_URL, tripStops, tripEnd, tripRoute, staysOn, familyKey, timesOn, serviceSpan, nextTrip, prevTrip, busOf, closedRoutes, timed, keptOn } from './data.js';
 import { now, dayDiff, clockText, dayFrom } from './time.js';
 
 export const RT_URL = LIVE_URL;
@@ -41,9 +41,9 @@ export function setRtWanted(w) {
   if (w && Date.now() - rt.at > POLL && Date.now() - lastTry > POLL) tick(true);
 }
 /** A bus off its route right now: its reports since it left the line, by its label (the relay's watch, worker
- *  src/detours.js), kept while it's off and fading for CRUMB_FADE once it's back on, or gone from the relay's word.
- *  Each { ri, pts: [[lat, lon], …], at: when last off, on: off now }. */
-export const CRUMB_FADE = 180e3;
+ *  src/detours.js). Back on, its trail stays till the relay's record of that run is in (a run of one, drawn till the
+ *  next bus comes by: data.js loadSeen), asked for a minute and a half on. Each { ri, pts: [[lat, lon], …], at: when
+ *  last off, on: off now }. */
 function trail(off, buses) {
   const t = Date.now();
   for (const [label, pts] of Object.entries(off || {})) {
@@ -52,8 +52,11 @@ function trail(off, buses) {
   }
   for (const [label, c] of rt.crumbs) {
     if (off?.[label]?.length) continue;
-    if (c.on) { c.on = false; c.at = t; }
-    if (t - c.at > CRUMB_FADE) rt.crumbs.delete(label);
+    if (c.on) { c.on = false; c.at = t; for (const ms of [90e3, 330e3]) setTimeout(() => refreshSeen().catch(() => {}), ms); }
+    // Its run in the relay's word now (drawn from there till the next bus by), or not five minutes on (a blip of a report
+    // or two the relay doesn't keep), or four hours gone: put away.
+    const kept = (A.seen || []).some(w => w.ri[0] === c.ri && w.last * 1000 >= c.at - 120e3);
+    if (kept || waysAt > c.at + 300e3 || t - c.at > 4 * 3600e3) rt.crumbs.delete(label);
   }
 }
 export const rtStale = () => rt.at === 0 || Date.now() - rt.at > STALE;
