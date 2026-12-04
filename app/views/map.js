@@ -160,6 +160,7 @@ function style(sat = true) {
       // A closed stretch the buses are seen going round (a notice's, its way round traced): a ghost of its route, faint,
       // thin, under the routes, a small ✕ along it from the streets in (every 170 px or so, one on a short one), so the
       // way round is the line to follow (the user, 4 Dec 2026: the path the buses take the strongest line on the map).
+      { id: 'seen-casing', type: 'line', source: 'seen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': flavor === 'dark' ? '#101214' : '#ffffff', 'line-width': seenWidth([], 2) } },
       { id: 'route-ghost', type: 'line', source: 'lclosed', filter: SKIP, layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': ['get', col], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.8, 14, 2.2, 17, 3.5], 'line-opacity': 0.33 } },
       { id: 'route-ghost-x', type: 'symbol', source: 'lclosed', filter: XSKIP, minzoom: 14, layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 'xmk-', ['slice', ['get', col], 1]], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': 0.7 } },
       { id: 'route-lines', type: 'line', source: 'lines', filter: NOT_KIN, layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': RUNNING_ON_TOP }, paint: { 'line-color': ['get', col], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 14, 3.5, 17, 6], 'line-opacity': 0.75 } },
@@ -202,8 +203,7 @@ function style(sat = true) {
       // corner they turn off their route at to the one they turn back on at: where the buses go, the strongest line on
       // the map, solid in its route's colour at its line's width, cased, with its arrows, round ends over the route line
       // so it reads as the route bending away. None where it won't trace: the notice's dots as they are, its card alone.
-      { id: 'seen-casing', type: 'line', source: 'seen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': flavor === 'dark' ? '#101214' : '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 14, 5.5, 17, 8] } },
-      { id: 'seen-ways', type: 'line', source: 'seen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': townFade(['get', col], ['get', col === 'dcolor' ? 'dgone' : 'gone']), 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 14, 3.5, 17, 6], 'line-opacity': 1 } },
+      { id: 'seen-ways', type: 'line', source: 'seen', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': townFade(['get', col], ['get', col === 'dcolor' ? 'dgone' : 'gone']), 'line-width': seenWidth([]), 'line-opacity': 1 } },
       { id: 'seen-arrows', type: 'symbol', source: 'seen', minzoom: 14, layout: { ...ARROWS, 'icon-image': ['concat', 'arw-', ['slice', ['get', col], 1], '-' + flavor[0]] } },
       { id: 'usu-selected', type: 'circle', source: 'ustops', filter: ['==', ['get', 'id'], ''], paint: { 'circle-radius': 12, 'circle-opacity': 0, 'circle-stroke-color': flavor === 'dark' ? '#94bce3' : '#5980a6', 'circle-stroke-width': 3 } },
       { id: 'usu-stops', type: 'symbol', source: 'ustops', minzoom: 12.5, layout: { 'icon-image': townIcon(['get', 'far'], ['get', 'icon']), 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.45, 15, 0.7, 17, 1], 'icon-allow-overlap': true }, paint: {} },
@@ -384,7 +384,7 @@ function seenGeo() {
     return [{ type: 'Feature', properties: { color: lc, dcolor: dc, gone: faded(lc, false), dgone: faded(dc, true), done: doneToday().routes.has(d.ri[0]), route: d.ri[0], why: d.id }, geometry: { type: 'LineString', coordinates: tr.coords } }];
   }) };
 }
-const GAP = 15;   // metres a ghost stops short of the way round's corners: a few px from the streets in
+const GAP = 4;   // metres a ghost stops short of the way round's corners: just clear of the turn
 function closedSegments(fc) {
   const ymd = now().ymd;
   const byRoute = {};   // route index → set of closed stop ids
@@ -747,6 +747,12 @@ function fadeRamp(col, gaps = [], e = 0) {
   const ramp = [];
   for (const [x, c] of pts) if (x >= 0 && x <= 1 && (!ramp.length || x > ramp[ramp.length - 2])) ramp.push(x, c);
   return ['interpolate', ['linear'], ['line-progress'], ...ramp];
+}
+/** A way round as wide as its route's line beside it: route-lines' width, or route-on's while the route is lit, so the
+ *  two meet at the corners as one line. `more` px wider for its casing. */
+function seenWidth(lit, more = 0) {
+  const on = ['in', ['get', 'route'], ['literal', lit]];
+  return ['interpolate', ['linear'], ['zoom'], 11, ['case', on, 3 + more, 1.5 + more], 14, ['case', on, 6 + more, 3.5 + more], 17, ['case', on, 10 + more, 6 + more]];
 }
 const SKIP = ['to-boolean', ['get', 'skip']], NOT_SKIP = ['!', SKIP], XSKIP = ['all', SKIP, ['!', ['to-boolean', ['get', 'nox']]]];
 const ARROWS = { 'symbol-placement': 'line', 'symbol-spacing': 120, 'icon-rotation-alignment': 'map', 'icon-allow-overlap': false, 'icon-ignore-placement': true, 'icon-padding': 1 };
@@ -3091,6 +3097,7 @@ function poolEndOn(c) {
  *  from a bus or stop (`soft`), everything fades back, the lit route too, so the way stands out from the road. */
 function litLines(m, lines, loops, soft = false) {
   m.setFilter('route-on', ['in', ['get', 'route'], ['literal', lines]]);
+  if (m.getLayer('seen-ways')) { m.setPaintProperty('seen-ways', 'line-width', seenWidth(lines)); m.setPaintProperty('seen-casing', 'line-width', seenWidth(lines, 2)); }
   m.setFilter('route-arrows', ['in', ['get', 'route'], ['literal', soft ? [] : lines]]);   // a way on's strands carry the arrows then
   m.setFilter('usu-line-on', ['in', ['get', 'id'], ['literal', loops]]);
   if (m.getLayer('usu-on-edge')) m.setFilter('usu-on-edge', ['all', ['==', ['get', 'edge'], true], ['in', ['get', 'id'], ['literal', loops]]]);
