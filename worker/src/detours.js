@@ -104,6 +104,13 @@ async function lines() {
   return L;
 }
 const far = (L, p, lat, lon) => { const q = L.xy(lat, lon); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+/** Metres from p to the path through pts. */
+const toPath = (p, pts) => pts.length === 1 ? Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1])
+  : Math.min(...pts.slice(1).map((b, i) => toSeg(p, pts[i], b)));
+/** Two ways round along the same streets: each one's reports off the line (its ends left out, fuzzy by a report
+ *  gap) within SAME of the other's path, both ways, so a short way round inside a long one is not the long one. */
+const alike = (a, b) => a.length > 2 && b.length > 2
+  && a.slice(1, -1).every(p => toPath(p, b) <= SAME) && b.slice(1, -1).every(p => toPath(p, a) <= SAME);
 
 /** The agency's clock: [weekday, Monday 0, minutes since midnight] at a moment. Mountain time worked out by its own rule
  *  (daylight time from 2 am on March's second Sunday to 2 am on November's first), since Intl's first use in a run loads
@@ -220,7 +227,14 @@ export function watchStep(W, t, buses) {
  *  new suspect. The last three buses' ways are kept, newest first. */
 function round(W, key, on, back, path, t) {
   const p = W.L.xy(on[0], on[1]), q = W.L.xy(back[0], back[1]);
-  let s = W.sus.find(s => s.key === key && far(W.L, p, s.olat, s.olon) <= SAME && far(W.L, q, s.blat, s.blon) <= SAME);
+  // The same way round: leaving and rejoining near where it did, or, its ends a report gap off (forty seconds is
+  // a few hundred metres at speed), along the same streets off the line. On 28 Nov Route 2's way round by 1400
+  // North made a second record with ends 200 m from the first's, and so did each bus's that came out that far.
+  const way = [on, ...path, back].map(([la, lo]) => W.L.xy(la, lo));
+  let s = W.sus.find(s => s.key === key && far(W.L, p, s.olat, s.olon) <= SAME && far(W.L, q, s.blat, s.blon) <= SAME)
+    || W.sus.find(s => s.key === key && s.paths?.[0] && alike(way, s.paths[0].map(([la, lo]) => W.L.xy(la, lo)))
+      // the same way, not the streets back the other way (Route 15 north and south by 100 East, 1 Dec at six)
+      && far(W.L, p, s.olat, s.olon) + far(W.L, q, s.blat, s.blon) < far(W.L, p, s.blat, s.blon) + far(W.L, q, s.olat, s.olon));
   if (!s) W.sus.push(s = { id: null, key, first: t, streak: 0, trips: 0, along: null });
   s.streak += 1; s.trips += 1; s.last = t;
   s.olat = on[0]; s.olon = on[1]; s.blat = back[0]; s.blon = back[1]; s.paths = [[on, ...path, back], ...(s.paths || [])].slice(0, 3);
