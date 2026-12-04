@@ -8,7 +8,7 @@ import { routeName, routeNames, html, icon, badge, badges, time, sched, corners,
 import { stopsAway } from '../rt.js';
 import { lightInks } from '../ink.js';
 import { pumpkinRoute } from './pumpkin.js';
-import { nearMe, nearOff, installCard, wireInstall } from '../main.js';
+import { nearMe, nearOff, installCard, installTop, wireInstall } from '../main.js';
 import { testLine, shutTestInvite } from './test.js';
 import { pointerMark, wirePointers } from '../pointer.js';
 import { U, stopRowU, chip, live, shuttleWords, offHours, isStale, board, hasData, lastSeen, liveTag, hoursWords } from '../usu.js';
@@ -53,9 +53,14 @@ function landing(clockNow, app) {
   const parts = [html`<div class="land-top m-only"><span class="wordmark">Cache Rider</span><span class="land-right"><span class="land-date">${dow} <span class="muted">${mon} ${date}</span></span>
     <button class="btn btn-ghost btn-icon" id="near" type="button" aria-label="${geo ? 'Location on · turn off' : 'Sort stops by distance'}" aria-pressed="${geo ? 'true' : 'false'}" title="${geo ? 'Location on' : 'Near me'}">${icon('near', 22)}</button>
 </span></div>`];   // the page's own box is the way in to search, always there: one search, not two
-  parts.push(testLine());   // on an Android phone's browser, the ask to test the Play app (views/test.js): until Play lets it in
+  // On a phone's browser, the first ask: Add to the home screen (main.js installTop). Under what's wrong today (the
+  // alerts, a detour at the rider's own stop spliced in at yoursAt), over everything else. The ask to test the Play app
+  // (views/test.js) waits till it's answered: one ask at a time.
+  const addAsk = installTop();
+  if (!addAsk) parts.push(testLine());
   for (const a of systemAlerts(clockNow.ymd)) parts.push(html`<div class="callout alert land-alert">${icon('info', 20)}<div><b>${a.title}</b><div class="sub">${a.text}</div></div></div>`);
   const yoursAt = parts.length;   // a detour at one of the rider's own stops goes here, at the top, once they're known (below)
+  if (addAsk) parts.push(addAsk);
   const yours = [];   // [stop index, why it's theirs]
 
   // What the page answers, in the order a rider asks it (the question list): the next bus from their stop (nearest, or
@@ -115,7 +120,7 @@ function landing(clockNow, app) {
   const nt = newTimetable(clockNow);
   if (nt) parts.push(html`<div class="notice">${icon('calendar', 16)}<span>New timetable starts <b>${fmtDay(nt)}</b></span></div>`);
   parts.push(detourNotice(clockNow));
-  if (sv.length) parts.push(installCard());   // the offer waits until a rider has saved a stop: proof it's their app
+  if (sv.length) parts.push(installCard());   // off a phone, the offer waits until a rider has saved a stop: proof it's their app
   parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}. Times come from ${D.agency.brand}'s published schedule, refreshed nightly. <a href="#/about">Settings &amp; about</a></div>`);
   const mine = yoursNotice(yours, clockNow);
   if (mine) parts.splice(yoursAt, 0, mine);

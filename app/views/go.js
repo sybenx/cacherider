@@ -10,7 +10,7 @@ import { spotOf, spotKey, atPath, walkMins, CORNERS, steepKnown, whereabouts as 
 import { shareButton, siteLink } from '../share.js';
 import { myPlaces, placeStar, sharedAs } from '../places.js';
 import { U, planNet, planNetBy, chip, shuttleAlso, hours, offHours, lapSecs } from '../usu.js';
-import { nearMe, app, afterSave } from '../main.js';
+import { nearMe, app } from '../main.js';
 
 /** Where to and where from, from the address: the stop or spot, its name, and the origin (null till one's chosen). */
 function ends({ to, from, at }) {
@@ -782,7 +782,6 @@ function mount(el, _app, inCard = false) {
     b.outerHTML = tripSave(b.dataset.to, b.dataset.from).s;   // its new words where it is, nothing else redrawn
     const nb = el.querySelector('#trip-save');
     if (nb) nb.onclick = () => saveTrip(nb);
-    if (on) afterSave();   // as a stop saved: on an iPhone's browser, how to put the app on the home screen
   };
   const ts = el.querySelector('#trip-save');
   if (ts) ts.onclick = () => saveTrip(ts);

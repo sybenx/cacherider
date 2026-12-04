@@ -11,6 +11,8 @@ const test = base.extend({
     // The ask to test the Android app atop home (an Android phone's browser, as the phone project's is) put away, so the
     // other tests' pages are as they were; its own test brings it back.
     await page.addInitScript(() => { try { localStorage.setItem('cr-test-shut', '1'); } catch { /* storage refused */ } });
+    // So is the ask to add it to the home screen, the first on a phone's browser: answered Not now. Its own test asks.
+    await page.addInitScript(() => { try { if (!sessionStorage.getItem('cr-ask-install')) localStorage.setItem('cr-install', 'no'); } catch { /* storage refused */ } });
     // The map's own object as window.__map, taken at its first look at a source (the app keeps it to itself): what it
     // shows, and whether it's still moving, for a test to read. MapLibre's the app's own copy, loaded early.
     await page.addInitScript(() => { if (/^http/.test(location.protocol)) import('/vendor/maplibre-gl.mjs').then(m => { const g = m.Map.prototype.getSource; m.Map.prototype.getSource = function (id) { window.__map = this; return g.call(this, id); }; }).catch(() => {}); });
@@ -4209,6 +4211,67 @@ test('the ask to test the Android app: in an Android phone\'s browser, a line at
   await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
   await expect(page.locator('.land')).toBeVisible();
   await expect(line).toHaveCount(0);
+});
+
+test('add to home screen, the first ask on a phone\'s browser: atop home from the first visit, the test line after it; Add to its steps, Not now for good; never on a computer, in an app\'s browser or once added', async ({ page, browser }, info) => {
+  const ask = page.locator('.install-top');
+  const asking = async p => { await p.addInitScript(() => { try { if (!sessionStorage.getItem('cr-ask-install')) { sessionStorage.setItem('cr-ask-install', '1'); localStorage.removeItem('cr-install'); localStorage.removeItem('cr-test-shut'); } } catch { /* storage refused */ } }); };
+  await asking(page);
+  await open(page);
+  await expect(page.locator('.land')).toBeVisible();
+  if (!phone(info)) { await expect(ask).toHaveCount(0); return; }   // a computer: the foot-of-home card after a saved stop, as ever
+  // Android's browser (the phone project is a Pixel's Chrome): the first thing under the wordmark, above the search,
+  // and the line to test the Play app not yet.
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('Add Cache Rider to your home screen');
+  await expect(page.locator('.testline')).toHaveCount(0);
+  const top = async sel => page.locator(sel).first().evaluate(e => e.getBoundingClientRect().top);
+  expect(await top('.install-top')).toBeLessThan(await top('.land .ask'));
+  const h = await ask.evaluate(e => e.getBoundingClientRect().height);
+  expect(h).toBeLessThan(72);   // a row, not a card: the stop and the ways in stay on the screen
+  // Add with no prompt of Chrome's to raise (none comes to a test's browser): the steps, the line gone, and gone for good.
+  await ask.getByRole('button', { name: 'Add' }).click();
+  await expect(page.locator('.ios-install .sheet')).toBeVisible();
+  await expect(page.locator('.ios-install')).toContainText('Add to Home screen');
+  await expect(ask).toHaveCount(0);
+  await page.locator('.ios-install .scrim').click({ position: { x: 10, y: 10 } });
+  await go(page, '#/about');
+  await expect(page.getByText(/Send feedback/)).toBeVisible();
+  await go(page, '#/');
+  await expect(page.locator('.testline')).toBeVisible();   // its turn now
+  await expect(ask).toHaveCount(0);
+
+  // An iPhone's Safari: the same line, its steps Safari's Share. Not now is for good. In Instagram's browser, or once
+  // on the home screen, never.
+  const iphone = async (ua, extra) => {
+    const ctx = await browser.newContext({ userAgent: ua, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/Denver' });
+    const p = await ctx.newPage();
+    await asking(p);
+    if (extra) await p.addInitScript(extra);
+    await open(p);
+    await expect(p.locator('.land')).toBeVisible();
+    return { ctx, p };
+  };
+  const safari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  let { ctx, p } = await iphone(safari);
+  await expect(p.locator('.install-top')).toBeVisible();
+  await p.locator('.install-top').getByRole('button', { name: 'Add' }).click();
+  await expect(p.locator('.ios-install')).toContainText('Share');
+  await ctx.close();
+  ({ ctx, p } = await iphone(safari));
+  await p.locator('.install-top').getByRole('button', { name: 'Not now' }).click();
+  await expect(p.locator('.install-top')).toHaveCount(0);
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  await expect(p.locator('.land')).toBeVisible();
+  await expect(p.locator('.install-top')).toHaveCount(0);
+  await ctx.close();
+  ({ ctx, p } = await iphone('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.0'));
+  await expect(p.locator('.install-top')).toHaveCount(0);
+  await ctx.close();
+  ({ ctx, p } = await iphone(safari, () => Object.defineProperty(navigator, 'standalone', { get: () => true })));
+  await expect(p.locator('.install-top')).toHaveCount(0);
+  await ctx.close();
 });
 
 test('settings and about: the clock to 24-hour and the distances to kilometres, every time and distance on screen with them, and back', PHONE, async ({ page }) => {

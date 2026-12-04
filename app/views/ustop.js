@@ -5,7 +5,6 @@ import { dayName, metres } from '../time.js';
 import { html, icon, badges, depRow, stopRow, routeLinkItems } from '../ui.js';
 import { shareButton, siteLink } from '../share.js';
 import { U, board, liveRow, chips, notice, isStale, hasData, noBuses, lastSeen, live, offNote, hoursWords } from '../usu.js';
-import { afterSave } from '../main.js';
 import { spotKey, atPath } from '../geo.js';
 
 export function render({ id }, clockNow) {
@@ -58,6 +57,5 @@ function mount(el) {
     const on = toggleSaved(b.dataset.id);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.innerHTML = icon('star', 22, 1.5, on ? 'currentColor' : 'none').s + (on ? 'Saved' : 'Save');
-    if (on) afterSave();
   };
 }

@@ -501,6 +501,12 @@ a.row:hover, .row.tap:hover { background: var(--cr-hover); }
 .install .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .install .acts .btn { min-height: 44px; }
 .install .btn-primary { font-family: var(--font-body); font-size: 1rem; font-weight: 600; }
+.install-top { margin: 0 16px 10px; padding: 8px 6px 8px 12px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--cr-line); }
+.install-top > svg { flex: none; color: var(--color-accent-700); }
+.install-top .t { flex: 1; min-width: 0; font-family: var(--font-body); font-size: 0.875rem; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.install-top .btn { flex: none; min-height: 40px; font-size: 0.9375rem; padding-left: 10px; padding-right: 10px; }
+.install-top .btn-primary { padding-left: 16px; padding-right: 16px; }
+.install-top .btn-ghost { color: var(--cr-muted); }
 .ios-install .scrim { background: rgba(29,31,32,.38); }
 .ios-install .sheet { padding: 20px 16px calc(34px + env(safe-area-inset-bottom)); gap: 14px; border-radius: 0; }
 .ios-install .who { display: flex; gap: 14px; align-items: flex-start; }

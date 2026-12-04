@@ -491,30 +491,55 @@ async function autoLocate() {
   } catch { /* the browser won't say; wait for the tap */ }
 }
 
-// ---- install: the browser's own prompt where there is one; on iPhone Safari, the steps. Either only once the rider
-// has saved a stop, the sign they'll be back, and never over a page they're just opening.
+// ---- install: on a phone's browser, the first ask on home, from the first visit: Add, and Chrome's own prompt where
+// there is one, the steps where there isn't. Elsewhere (a computer's Chrome) the card waits at the foot of home until a
+// rider has saved a stop. Never in the Play app, never once it's on the home screen, never in an app's own browser that
+// can't add to one.
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));   // an iPad says it's a Mac with a touchscreen
-/** Just after a rider saves a stop, the first time: on iPhone Safari, the home-screen steps (once; Not now is final). */
-export function afterSave() {
-  if (isIOS() && !standalone() && !pref('install')) setTimeout(iosSheet, 400);
+/** The Play app opens the site with its own name as the referrer, on the page it opens only: kept for the visit. */
+const inPlayApp = () => {
+  try { if (document.referrer.startsWith('android-app://')) sessionStorage.setItem('cr-twa', '1'); return sessionStorage.getItem('cr-twa') === '1'; }
+  catch { return document.referrer.startsWith('android-app://'); }
+};
+/** An Android phone's or an iPhone's own browser, the site not on its home screen: where Add to Home Screen is an ask.
+ *  Not an app's browser inside Instagram or Facebook (an Android web view says '; wv)'; an iPhone one has no Safari in
+ *  its name), which has no home screen to add to. */
+export function phoneBrowser() {
+  const ua = navigator.userAgent, android = /Android/i.test(ua);
+  if (!android && !isIOS()) return false;
+  if (standalone() || inPlayApp()) return false;
+  if (/FBAN|FBAV|Instagram|; wv\)/.test(ua) || (!android && !/Safari\//.test(ua))) return false;
+  return true;
 }
+/** The foot-of-home card, off a phone: Chrome's prompt, once a stop is saved (home.js). */
 export function installCard() {
-  if (!app.installPrompt || standalone() || pref('install')) return '';
+  if (!app.installPrompt || standalone() || pref('install') || phoneBrowser()) return '';
   return html`<div class="blueprint install" id="install-card">${html.raw('<i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>')}
     <div class="who"><img class="cr" src="icons/icon.svg" alt=""><div class="col"><span class="title">Install Cache Rider</span><span class="sub">One tap from your home screen. Works offline.</span></div></div>
     <div class="acts"><button class="btn btn-ghost" data-act="no">Not now</button><button class="btn btn-primary blueprint" data-act="go">${html.raw('<i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>')}${icon('install', 18)}Install</button></div></div>`;
+}
+/** On a phone's browser, the line atop home: one row, Not now or Add. Gone once answered either way, or once the phone
+ *  says the app's on it already (the home-screen copy or the Play app: setupInstall). */
+export function installTop() {
+  if (!phoneBrowser() || pref('install') || app.hasApp) return '';
+  return html`<div class="install-top" id="install-card">${icon('install', 20)}<span class="t">Add Cache Rider to your home screen</span>
+    <button type="button" class="btn btn-ghost" data-act="no">Not now</button><button type="button" class="btn btn-primary" data-act="go">Add</button></div>`;
 }
 export function wireInstall(el) {
   const card = el.querySelector('#install-card');
   if (!card) return;
   card.querySelector('[data-act=no]').onclick = () => { pref('install', 'no'); card.remove(); };
   card.querySelector('[data-act=go]').onclick = async () => {
-    const p = app.installPrompt; if (!p) return;
-    p.prompt();
-    const r = await p.userChoice.catch(() => null);
-    if (r && r.outcome === 'accepted') pref('install', 'done');
-    app.installPrompt = null; card.remove();
+    const p = app.installPrompt;
+    if (p) {
+      app.installPrompt = null; card.remove();
+      p.prompt();
+      const r = await p.userChoice.catch(() => null);
+      pref('install', r && r.outcome === 'accepted' ? 'done' : 'seen');
+    } else if (card.classList.contains('install-top')) {   // no prompt to raise (Safari, Firefox): the steps. An iPhone never says it was added, so shown is answered
+      pref('install', 'seen'); card.remove(); installSheet();
+    }
   };
 }
 /** What the About page can offer: Chrome's prompt, the iPhone steps, or nothing because it's already installed. */
@@ -526,7 +551,6 @@ export function installState() {
 }
 
 /** The steps for a browser with no install prompt a page can raise: Safari's Share, or a menu elsewhere. */
-export function iosSheet() { installSheet(true); }
 export function installSheet(ios = isIOS()) {
   const android = /Android/i.test(navigator.userAgent);
   const steps = ios
@@ -549,6 +573,11 @@ function setupInstall() {
   if (standalone()) return;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); app.installPrompt = e; if (app.route && app.route.name === 'home') render(); });
   window.addEventListener('appinstalled', () => { pref('install', 'done'); app.installPrompt = null; const c = document.getElementById('install-card'); if (c) c.remove(); });
+  // Already on this phone, as the home-screen copy or the Play app (the manifest's related_applications): no ask.
+  if (navigator.getInstalledRelatedApps && phoneBrowser()) navigator.getInstalledRelatedApps().then(a => {
+    if (!a || !a.length) return;
+    app.hasApp = true; const c = document.getElementById('install-card'); if (c) c.remove();
+  }).catch(() => {});
 }
 
 /** The look: the phone's by default, or light or dark when the rider picks one; kept on the phone and applied in

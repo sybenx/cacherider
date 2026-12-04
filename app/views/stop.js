@@ -7,7 +7,7 @@ import { cancelledAt } from '../rt.js';
 import { shareButton, siteLink } from '../share.js';
 import { U, chips, liveTag } from '../usu.js';
 import { metres as m2 } from '../time.js';
-import { afterSave, app } from '../main.js';
+import { app } from '../main.js';
 import { restOfDay, runSheet, wireSheet, sheetRun } from './stopwide.js';
 import { atPath } from '../geo.js';
 import { dayCard } from '../holiday.js';
@@ -230,7 +230,6 @@ function mount(el) {
     const on = toggleSaved(b.dataset.id);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.innerHTML = icon('star', 22, 1.5, on ? 'currentColor' : 'none').s + (on ? 'Saved' : 'Save');
-    if (on) afterSave();
   };
 }
 

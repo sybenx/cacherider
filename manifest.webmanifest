@@ -8,6 +8,11 @@
   "orientation": "any",
   "background_color": "#101214",
   "theme_color": "#101214",
+  "related_applications": [
+    { "platform": "play", "id": "com.cacherider.android" },
+    { "platform": "webapp", "url": "https://cacherider.com/manifest.webmanifest" }
+  ],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
