@@ -3897,6 +3897,48 @@ test('alerts: notifications on and off', PHONE, async ({ page }) => {
   expect(sent).toEqual([['/push', 'https://fcm.googleapis.com/fcm/send/smoke'], ['/push/off', 'https://fcm.googleapis.com/fcm/send/smoke']]);
 });
 
+test('alerts: an opened one offers notifications, Turn on sets them, ✕ puts the offer away', PHONE, async ({ page }) => {
+  // The push made up as in the test above; the offer at the foot of an alert's card on the map (push.js offerHTML).
+  await page.addInitScript(() => {
+    let sub = null;
+    const fake = { endpoint: 'https://fcm.googleapis.com/fcm/send/smoke', toJSON: () => ({ endpoint: fake.endpoint, keys: { p256dh: 'x', auth: 'y' } }), unsubscribe: async () => { sub = null; return true; } };
+    Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true });
+    Notification.requestPermission = async () => 'granted';
+    const reg = { pushManager: { subscribe: async () => (sub = fake), getSubscription: async () => sub } };
+    Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(reg) });
+  });
+  const sent = [];
+  await page.route(/^https:\/\/live\.cacherider\.com\/push/, r => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Content-Type', 'access-control-allow-methods': 'GET, POST' } });
+    sent.push(new URL(r.request().url()).pathname);
+    return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await stageClosure(page);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  await go(page, '#/map/alert/' + CLOSURE);
+  await mapReady(page);
+  const offer = page.locator('#mapcard.open #pushoffer');
+  await expect(offer).toBeVisible();
+  await offer.locator('[data-act=on]').click();
+  await expect(offer).toContainText('About → Service alerts');
+  expect(sent).toEqual(['/push']);
+  // About's switch says On, the same push address; turned off there,
+  await go(page, '#/about/alerts');
+  await expect(page.locator('#notify [data-push="on"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#notify [data-push="off"]').click();
+  await expect(page.locator('#notify [data-push="off"]')).toHaveAttribute('aria-pressed', 'true');
+  // the offer's back on the next alert opened, and ✕ puts it away for good.
+  await go(page, '#/map/alert/' + CLOSURE);
+  await expect(offer).toBeVisible();
+  await offer.locator('[data-act=no]').click();
+  await expect(offer).toHaveCount(0);
+  await go(page, '#/map');
+  await go(page, '#/map/alert/' + CLOSURE);
+  await expect(page.locator('#mapcard.open .eyebrow')).toBeVisible();
+  await expect(page.locator('#pushoffer')).toHaveCount(0);
+});
+
 test('a detour\'s dots tapped: a notice\'s card, its words a tap away; Back puts it away', async ({ page }, info) => {
   // Staged, the notices made up: a route's stop closed by a notice (its stretch dotted), tapped where it's drawn, found by a
   // spot's marker put there first (the map's own sum, not the test's), the markers let through to the map for it.

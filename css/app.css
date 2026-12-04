@@ -306,6 +306,12 @@ a.section.pick > .note { display: inline-flex; align-items: center; gap: 2px; fl
 .detourcard p { margin: 0; }
 .detourcard a { color: inherit; font-weight: 600; }
 .detourcard .fine { font-size: 0.8125rem; color: var(--cr-muted); padding: 0; }
+.pushoffer { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--color-divider); font-size: 0.875rem; color: var(--cr-muted); }   /* new alerts as notifications: an offer, under the notices (push.js) */
+.pushoffer[hidden] { display: none; }
+.pushoffer > svg { flex: none; }
+.pushoffer .t { flex: 1; min-width: 0; }
+.pushoffer .btn { min-height: 36px; padding: 0 12px; font-size: 0.875rem; flex: none; color: var(--color-text); }
+.pushoffer .x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: -6px -10px -6px 0; background: none; border: 0; color: var(--cr-muted); cursor: pointer; }
 /* yellow, and only for what changes a rider's trip: a route skipping a stop, a stop not served, a bus days off */
 .warnmark { display: inline-block; padding: 1px 6px; background: var(--warn-bg); color: var(--warn-ink); box-shadow: inset 3px 0 0 var(--warn-edge); font-weight: 600; }
 .stoprow .dist .alert { color: var(--color-accent-700); font-weight: 600; }

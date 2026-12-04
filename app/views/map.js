@@ -16,6 +16,7 @@ import { WIDE_MQ, isWide } from '../wide.js';
 import { WREATH, SNOWCAP, TREE, TREE_GIFTS } from './holiday-art.js';
 import { lightInks, apartInks, hueless, faint, textOn } from '../ink.js';
 import { placeStar } from '../places.js';
+import { offerHTML, wireOffer } from '../push.js';
 
 // Aerial imagery, for the option: USGS's public-domain mosaic (NAIP over the valley), ends at zoom 16.
 const SAT = { tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'], maxzoom: 16, attribution: 'Imagery <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener">USGS</a>' };
@@ -656,7 +657,8 @@ function detourCard(items, ris, tap = false) {
   const notice = a => html`<details class="callout alert rs-alert"><summary>${icon('ban', 20)}<b>${a.title}</b><span class="more">More</span></summary><div class="sub">${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</div></details>
       ${known(a).length ? html`<p class="muted">Closed: ${links(known(a))}</p>` : ''}`;
   card.innerHTML = html`<div class="grip"></div><div class="head"><span class="eyebrow">${kind}</span>${rows}</div>
-    <div class="detourcard">${items.map(x => html`<div class="ditem">${notice(x)}</div>`)}</div>`.s;
+    <div class="detourcard">${items.map(x => html`<div class="ditem">${notice(x)}</div>`)}${html.raw(offerHTML())}</div>`.s;
+  wireOffer(card);   // new alerts as notifications, offered where one is read (push.js)
   card.scrollTop = 0;
   card.classList.remove('hidden');
   // Its dots tapped, on a phone: low, as a road's card, to the first one's lead (fitPeek), the map where it is and the
