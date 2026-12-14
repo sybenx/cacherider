@@ -2617,7 +2617,7 @@ function hubBadges() {
 }
 /** Christmas at the Center (holiday.js's week of it, the root's data-xmas), its plan dressed as Claude Design sketched
  *  it and the plan's own shapes and colours left as they are. From the 8th, snow on its roofs (the hall and the bays'
- *  canopies round it, as the map draws them, whited over) and banked soft along their feet; from the 15th a little
+ *  canopies round it, as the map draws them, whited over); from the 15th a little
  *  tree in its mound of snow on the hall's south side, between the 7's and 9's badges (on the 9's, at the Center's own
  *  point, its snow ran into the badge's cap), with presents under it from the 22nd. The sketch's drifts in its frame's
  *  corners are gone: the map has no frame, and at the bays' corners they floated over the streets like clouds. The
@@ -2629,7 +2629,7 @@ function hubSnow() {
   const x = (document.documentElement.dataset.xmas || '').split(' ');
   const snow = hubOn && x.includes('snow'), tree = hubOn && x.includes('tree');
   const roof = !!map.getLayer('hol-roof');
-  if (roof) for (const id of ['hol-bank', 'hol-roof', 'hol-roof-edge']) if ((map.getLayoutProperty(id, 'visibility') !== 'none') !== snow) map.setLayoutProperty(id, 'visibility', snow ? 'visible' : 'none');
+  if (roof) for (const id of ['hol-roof', 'hol-roof-edge']) if ((map.getLayoutProperty(id, 'visibility') !== 'none') !== snow) map.setLayoutProperty(id, 'visibility', snow ? 'visible' : 'none');
   if (snow && !roof && !roofAsked) { roofAsked = true; map.once('idle', snowRoof); }
   if (!tree) { if (treeMark) { treeMark.remove(); treeMark = null; } return; }
   if (!treeMark) {
@@ -2643,8 +2643,8 @@ function hubSnow() {
 window.addEventListener('seasonchange', () => { if (map && ready) hubSnow(); });
 /** The Center's roofs whited over: its buildings within 45 m (the hall, the bays' canopies and shelters; not its
  *  neighbours), as the map has them once their tile's in, copied into a layer of their own just over the buildings,
- *  snow's white with a faint edge, as the sketch's island roof; and under it a bank of snow round each one's foot, a
- *  soft white edge a few metres out (wider as the map zooms in), as if it had drifted against the walls. */
+ *  snow's white with a faint edge, as the sketch's island roof. No bank of snow round their feet: a blurred white edge
+ *  a few metres out, it read as a glow (Aaron, 14 Dec: 'not a fan of the blurry snow on the transit center'). */
 function snowRoof() {
   roofAsked = false;
   if (!hubOn || map.getLayer('hol-roof') || !map.getLayer('buildings')) return;
@@ -2658,7 +2658,6 @@ function snowRoof() {
   if (!fs.length) return;
   const layers = map.getStyle().layers, i = layers.findIndex(l => l.id === 'buildings'), before = layers[i + 1] ? layers[i + 1].id : undefined;
   map.addSource('hol-roof', { type: 'geojson', data: { type: 'FeatureCollection', features: fs.map(f => ({ type: 'Feature', properties: {}, geometry: f.geometry })) } });
-  map.addLayer({ id: 'hol-bank', type: 'line', source: 'hol-roof', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.85, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 2, 18, 8, 20, 32], 'line-blur': ['interpolate', ['exponential', 2], ['zoom'], 16, 1, 18, 4, 20, 16] } }, before);
   map.addLayer({ id: 'hol-roof', type: 'fill', source: 'hol-roof', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.95 } }, before);
   map.addLayer({ id: 'hol-roof-edge', type: 'line', source: 'hol-roof', paint: { 'line-color': '#e4e8ef', 'line-width': 1 } }, before);
   hubSnow();

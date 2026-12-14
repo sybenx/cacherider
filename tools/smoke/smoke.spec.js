@@ -328,9 +328,9 @@ test('the Transit Center\'s day: every bus a column, opened at now, a run a tap 
   await go(page, '#/hub?day=1');
   const head = page.locator('.daystrip .ds-head a').filter({ visible: true }).first();
   await expect(head).toHaveAttribute('href', /^#\/map\/route\/[^/?]+\?day=1&on=sat$/);   // that route's day, on the day picked
-  // The key: today's two dots and the early and late pills, once.
+  // The key: a bus on time, the timetable's ring, and the early and late buses, once.
   await expect(page.locator('.ds-key .ds-k').filter({ visible: true })).toHaveCount(4);
-  await expect(page.locator('.ds-key .ds-kp').filter({ visible: true })).toHaveText(['+2', '−3', '−7']);
+  await expect(page.locator('.ds-key .ds-pillt').filter({ visible: true })).toHaveText(['+2', '−3', '−7']);
   await expect(page.locator('.ds-key').filter({ visible: true })).toContainText('Tap a run for its stops.');
   await page.locator('.tcl-views a', { hasText: 'Board' }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/#\/hub$/);
@@ -365,18 +365,20 @@ test('a bus off its timetable: the day view\'s red dot where it is and an empty 
   await expect(foot).toHaveAttribute('aria-label', 'Bus 9005 · 6 min late');
   await expect(foot).toHaveAttribute('href', '#/map/bus/c%3A9005');
   await expect(foot).toHaveText('9005');
-  await expect(day.locator('.ds-pill.late')).toHaveCount(1);
-  await expect(day.locator('.ds-pillt')).toHaveText(['−6']);
+  await expect(day.locator('.ds-box .ds-pill.late')).toHaveCount(1);
+  await expect(day.locator('.ds-box .ds-pillt')).toHaveText(['−6']);
   await expect(day.locator('.ds-off')).toHaveCount(1);
-  const ys = await day.locator('.ds-off').evaluate(l => { const p = l.parentNode.querySelector('.ds-pill'), c = l.parentNode.querySelector('.ds-bus:not(.live)'); return { live: +p.getAttribute('y') + +p.getAttribute('height') / 2, ring: +c.getAttribute('cy') }; });
+  const ys = await day.locator('.ds-off').evaluate(l => { const col = l.closest('.rd-col'), p = col.querySelector('.ds-pill'), c = col.querySelector('.ds-bus'); return { live: p.getBBox().y + p.getBBox().height / 2, ring: +c.getAttribute('cy') }; });
   expect(ys.ring - ys.live).toBeGreaterThan(20);   // 6 min at 6 px a minute, less any gap squeezed between
+  // The bus whole, over the town's name beside it (14 Dec: its back was cut off), and a tap to it on the map.
+  expect(await day.locator('.ds-box .ds-pill.late').evaluate(p => { const r = p.getBoundingClientRect(); return [r.left + 3, r.right - 3].every(x => p.closest('a').contains(document.elementFromPoint(x, r.top + 5))); })).toBe(true);
   // The Center's day: the same bus its dot a pill, '−6' in it (behind: minus), red at 5 or more late (a coworker, 25
   // Nov: the minutes by the dot were hard to see; Aaron: 'make the time BE the bus dot'); the stroke out from it to the
   // timetable's ring, 5 minutes off or more. Its number in the bar at the foot, under its column, a way to it on the map.
   await go(page, '#/hub?day=1');
   const cday = page.locator('.daystrip:not(.routeday)').filter({ visible: true });
-  await expect(cday.locator('.ds-pill.late')).toHaveCount(1);
-  await expect(cday.locator('.ds-pillt')).toHaveText(['−6']);
+  await expect(cday.locator('.ds-box .ds-pill.late')).toHaveCount(1);
+  await expect(cday.locator('.ds-box .ds-pillt')).toHaveText(['−6']);
   await expect(cday.locator('.ds-off')).toHaveCount(1);
   const vn = cday.locator('.ds-foot .ds-vn');
   await expect(vn).toHaveText(['9005']);
@@ -388,15 +390,15 @@ test('a bus off its timetable: the day view\'s red dot where it is and an empty 
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
   await go(page, '#/hub?day=1');
-  await expect(page.locator('.daystrip:not(.routeday) .ds-pillt.early').filter({ visible: true })).toHaveText(['+4']);
+  await expect(page.locator('.daystrip:not(.routeday) .ds-box .ds-pillt.early').filter({ visible: true })).toHaveText(['+4']);
   // The loop's own day draws no now line across it, its time at the left kept (Aaron, 25 Nov); its bus still there.
   await go(page, '#/map/route/B?day=1');
   const bday = page.locator('.routeday').filter({ visible: true });
-  await expect(bday.locator('.ds-pillt.early')).toHaveText(['+4']);
+  await expect(bday.locator('.ds-box .ds-pillt.early')).toHaveText(['+4']);
   await expect(bday.locator('.rd-nl')).toHaveCount(0);
   await expect(bday.locator('.ds-nowt')).toHaveCount(1);
   // Nor its Scheduled rings, the stroke to one, or 'Scheduled' in its key: the bus's pill alone.
-  await expect(bday.locator('.ds-bus:not(.live), .ds-off')).toHaveCount(0);
+  await expect(bday.locator('.ds-bus, .ds-off')).toHaveCount(0);
   await expect(bday.locator('.ds-key')).not.toContainText('Scheduled');
 });
 
@@ -2567,10 +2569,10 @@ test('Christmas: the lights from the 1st, a glow in the light theme and halos in
   await expect.poll(() => look().then(l => l && l.twinkle)).toBe('none');
 });
 
-test('Christmas at the Center and on the map: snow on the bays\' badges and roofs, banked at their feet, a tree in its mound; a wreath on a bus, the dark theme\'s in the dark', PHONE, async ({ page }) => {
+test('Christmas at the Center and on the map: snow on the bays\' badges and roofs, a tree in its mound; a wreath on a bus, the dark theme\'s in the dark', PHONE, async ({ page }) => {
   // The tree's week's first day with buses (the 15th, or the 16th after a Sunday), a minute past noon. At the Center (a
-  // phone's: its bays are the map) each bay's badge wears a cap of snow, the hall and its canopies are whited over and
-  // banked with snow at their feet, a tree in its mound by the doors. A Connect bus on the map, staged on its trip,
+  // phone's: its bays are the map) each bay's badge wears a cap of snow, the hall and its canopies are whited over,
+  // a tree in its mound by the doors. A Connect bus on the map, staged on its trip,
   // wears a wreath at its top right, upright, the light theme's; in the dark theme, the dark one. The 27th: none of it.
   let feed = null;
   await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => feed && feed.buses ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(feed) }) : r.abort());
@@ -2590,8 +2592,8 @@ test('Christmas at the Center and on the map: snow on the bays\' badges and roof
   await expect.poll(() => caps.evaluateAll(cs => cs.filter(c => getComputedStyle(c).display === 'block').length)).toBe(await page.locator('.hbay').count());
   await expect(page.locator('.hol-treemark')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => { const m = window.__map; return !!m && !!m.getLayer('hol-roof') && m.getLayoutProperty('hol-roof', 'visibility') !== 'none' && m.getSource('hol-roof').serialize().data.features.length; }), { timeout: 20_000 }).toBeGreaterThan(0);
-  // and the snow banked along the roofs' feet, under them: no drifts floating free in the plan's corners
-  expect(await page.evaluate(() => { const m = window.__map, ids = m.getStyle().layers.map(l => l.id); return m.getLayoutProperty('hol-bank', 'visibility') !== 'none' && ids.indexOf('hol-bank') < ids.indexOf('hol-roof'); })).toBe(true);
+  // and the roofs' edges clean: no blurred snow round their feet, nor drifts floating free in the plan's corners
+  expect(await page.evaluate(() => window.__map.getStyle().layers.filter(l => /^hol-/.test(l.id)).map(l => l.id))).toEqual(['hol-roof', 'hol-roof-edge']);
   await expect(page.locator('.hol-drifts, .hol-drift')).toHaveCount(0);
   // Under the badges and never a tap's.
   expect(await page.locator('.maplibregl-marker.hol-treemark').first().evaluate(e => getComputedStyle(e).pointerEvents)).toBe('none');
@@ -2627,7 +2629,7 @@ const xmasLook = page => page.evaluate(() => {
   const wreath = getComputedStyle(bus.firstChild).display === 'block';
   bus.remove();
   return { xmas: document.documentElement.dataset.xmas || '', caps: caps.length > 0 && caps.every(c => getComputedStyle(c).display === 'block'),
-    roof: !!m && !!m.getLayer('hol-roof') && m.getLayoutProperty('hol-roof', 'visibility') !== 'none' && m.getLayoutProperty('hol-bank', 'visibility') !== 'none',
+    roof: !!m && !!m.getLayer('hol-roof') && m.getLayoutProperty('hol-roof', 'visibility') !== 'none',
     tree: !!t, gifts: !!t && !!t.querySelector('svg.hol-gifts'), wreath };
 });
 /** The bays' badges the tree's box is on: none, as it stands. */

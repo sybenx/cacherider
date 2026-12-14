@@ -112,6 +112,20 @@ export function busesOn(ymd) {
 
 /** Today's buses in the feed, by the timetable trip each is on. None on another day, or with the feed gone quiet. */
 const liveOn = today => !today || rtStale() ? new Map() : new Map(rt.buses.map(b => [D.trips.indexOf(b.trip), b]).filter(([ti]) => ti >= 0));
+/** A bus out now, drawn as a little bus side on, its front to the right, round (X, ly) (Aaron, 14 Dec, of the day
+ *  views' pills and on-time dot: 'make the little time pills and "on time" bullet for the bus just look like little
+ *  buses'). On time, a row of windows; off its timetable, its minutes on its side where they'd be, its colour how far
+ *  off. `r`: the ring's, for the size. In the key the same (keyBus). */
+const busWide = r => r * 3.5 + 9, busTall = r => r * 2 + 4;
+function busShape(X, ly, r, kind, dl) {
+  const u = r / 6, w = busWide(r), h = busTall(r) - 1.5 * u, L = X - w / 2, T = ly - busTall(r) / 2 - u, R = L + w, B = T + h, n = v => Math.round(v * 100) / 100;
+  const win = (x, ww) => `<rect x="${n(x)}" y="${n(T + 3 * u)}" width="${n(ww)}" height="${n(5.5 * u)}" rx="${n(1.1 * u)}" class="ds-win ${kind}"/>`;
+  const body = `<path d="M${n(L + 3 * u)} ${n(T)}H${n(R - 4 * u)}Q${n(R - u)} ${n(T)} ${n(R - 0.6 * u)} ${n(T + 4 * u)}L${n(R)} ${n(B - 3 * u)}Q${n(R)} ${n(B)} ${n(R - 3 * u)} ${n(B)}H${n(L + 3 * u)}Q${n(L)} ${n(B)} ${n(L)} ${n(B - 3 * u)}V${n(T + 3 * u)}Q${n(L)} ${n(T)} ${n(L + 3 * u)} ${n(T)}Z" class="ds-pill ${kind}"/>`;
+  const side = dl === null ? [0, 1, 2].map(k => win(L + (2.6 + 6.3 * k) * w / 30, 4.8 * w / 30)).join('')
+    : `<text x="${n((L + R - 5 * u) / 2)}" y="${n(T + h / 2 + r * 0.55)}" text-anchor="middle" class="ds-pillt ${kind}" style="font-size:${r + 4}px">${dl > 0 ? '−' : '+'}${Math.abs(dl)}</text>`;
+  return body + side + win(R - 5.4 * u, 3.4 * u) + [0.23, 0.77].map(f => `<circle cx="${n(L + w * f)}" cy="${n(B + 0.4 * u)}" r="${n(2.7 * u)}" class="ds-wheel"/>`).join('');
+}
+const keyBus = (kind, dl) => `<svg class="ds-kb" width="32" height="20" viewBox="0 0 32 20" aria-hidden="true">${busShape(16, 10, 6, kind, dl)}</svg>`;
 /** A column's bus now. Where the feed has it on time, or with no minute to be late by (a loop spaces its buses; a route
  *  on an old timetable can't say), one red dot at now. The loops too, here and only here: the rest of the app gives
  *  them no late or early word (rt.js), but the user, of this view: 'it doesn't look like the loops have + or - minutes
@@ -121,39 +135,38 @@ const liveOn = today => !today || rtStale() ? new Map() : new Map(rt.buses.map(b
  *  position and the empty dots on the line show the scheduled time'). Where the feed hasn't it, the empty dot alone.
  *  The red dot says which bus it is ('can we also show the bus number itself on the all day view'): a hover's title,
  *  'Bus 4006 · 6 min late', and a tap to it on the map. `bus`: the feed's bus, for a label beside it. `ringless`: no
- *  empty dot where the timetable has it, nor the stroke to it; the red dot alone (the loops' own day). */
+ *  empty dot where the timetable has it, nor the stroke to it; the bus alone (the loops' own day). The 'red dot' is a
+ *  little bus since 14 Dec (busShape). `svg`: the ring and the stroke; `mark`: the bus, to go over them. */
 function nowDot(b, live, nowMin, y, lx, on, past, r, ringless = false) {
   const seenOn = b.runs.find(x => x.trips.some(ti => live.has(ti))), cur = b.runs.find(x => on(x.a) && !past(x.b));
   const x = seenOn || cur;
-  if (!x) return { svg: '', dl: null, bus: null };
-  const X = lx(x), ny = y(nowMin), dot = (cy, cls) => `<circle cx="${X}" cy="${cy}" r="${r}" class="ds-bus${cls}"/>`;
+  if (!x) return { svg: '', mark: '', dl: null, bus: null };
+  const X = lx(x), ny = y(nowMin);
   const bus = seenOn ? live.get(x.trips.find(ti => live.has(ti))) : null;
-  if (!bus) return { svg: ringless ? '' : dot(ny, ''), dl: null, bus: null, X, ly: ny };
+  if (!bus) return { svg: ringless ? '' : `<circle cx="${X}" cy="${ny}" r="${r}" class="ds-bus"/>`, mark: '', dl: null, bus: null, X, ly: ny };
   const d = !keptOn(bus.ri) ? busDelay(bus) : null, dl = d !== null && Math.abs(d) >= 2 ? d : null;
   const say = esc('Bus ' + bus.label + (dl !== null ? ' · ' + lateWords(dl) : ''));
   const ly = dl === null ? ny : y(nowMin - dl);
-  // Off its timetable, the dot is how far, a pill with the minutes in it (Aaron, 25 Nov, of the Center's day: 'what if
+  // Off its timetable, the bus says how far, its minutes on its side (Aaron, 25 Nov, of the Center's day: 'what if
   // we make the time BE the bus dot?', then 'make it consistent along routes too'): early violet, a little late an
-  // amber outline, 5 or more late red. As tall as the dot is wide, a route's day's larger.
-  const ph = r * 2 + 4, pw = r * 4 + 2, kind = dl === null ? '' : dl < 0 ? 'early' : dl >= 5 ? 'late' : 'behind';
-  const mark = dl !== null
-    ? `<rect x="${X - pw / 2}" y="${ly - ph / 2}" width="${pw}" height="${ph}" rx="${ph / 2}" class="ds-pill ${kind}"/><text x="${X}" y="${ly + r * 0.6}" text-anchor="middle" class="ds-pillt ${kind}" style="font-size:${r + 5}px">${dl > 0 ? '−' : '+'}${Math.abs(dl)}</text>`
-    : dot(ly, ' live');
-  const red = `<a href="#/map/bus/${encodeURIComponent(bus.id)}" class="ds-busl" aria-label="${say}"><title>${say}</title>${mark}</a>`;
-  // The pill over the stroke and the ring: where it's 5 minutes off or more, the stroke out from its edge and a smaller
-  // ring drawn over it, so how far off still shows as a length (Aaron, of the pill: 'can we do anything to not lose
-  // information though?'); under that the ring stays under the pill, the minutes in it saying the same.
-  if (dl !== null && !ringless && Math.abs(ly - ny) >= ph / 2) {
-    const edge = ly + (ny > ly ? ph / 2 : -ph / 2);
-    return { svg: `${red}<line x1="${X}" x2="${X}" y1="${edge}" y2="${ny}" class="ds-off"/><circle cx="${X}" cy="${ny}" r="${r * 0.75}" class="ds-bus"/>`, dl, bus, X, ly, ph, pw };
+  // amber outline, 5 or more late red. As tall as the ring is wide, a route's day's larger.
+  const ph = busTall(r), pw = busWide(r), kind = dl === null ? 'ontime' : dl < 0 ? 'early' : dl >= 5 ? 'late' : 'behind';
+  const red = `<a href="#/map/bus/${encodeURIComponent(bus.id)}" class="ds-busl" aria-label="${say}"><title>${say}</title>${busShape(X, ly, r, kind, dl)}</a>`;
+  // The bus over the stroke and the ring: where it's 5 minutes off or more, the stroke out from its edge to a smaller
+  // ring, so how far off still shows as a length (Aaron, of the pill: 'can we do anything to not lose information
+  // though?'); nearer, the ring full size behind the bus, the minutes on it saying the same.
+  let svg = '';
+  if (dl !== null && !ringless) {
+    const far = Math.abs(ly - ny) >= ph / 2, from = far ? ly + (ny > ly ? ph / 2 : -ph / 2) : ly;
+    svg = `<line x1="${X}" x2="${X}" y1="${from}" y2="${ny}" class="ds-off"/><circle cx="${X}" cy="${ny}" r="${far ? r * 0.75 : r}" class="ds-bus"/>`;
   }
-  return { svg: dl === null || ringless ? red : `<line x1="${X}" x2="${X}" y1="${ny}" y2="${ly}" class="ds-off"/>${dot(ny, '')}${red}`, dl, bus, X, ly, ph, pw };
+  return { svg, mark: red, dl, bus, X, ly, ph, pw };
 }
 /** A bar under a bus's pill (a wait at the Center, a lap's start, a day's end), `bw` out either side of its line, drawn
  *  again wider than the pill, its ends out either side, as a route's day keeps its bars out from under a bus's dot
  *  (cr-v567). `g`: the column's drawing so far; returns what to add under the pill. */
 function barsOut(g, d, bw) {
-  if (d.dl === null || !d.pw) return '';
+  if (!d.bus) return '';
   let out = '';
   for (const [, x1, yy, op] of g.matchAll(/<line x1="([\d.]+)" x2="[\d.]+" y1="([\d.]+)" y2="[\d.]+" class="ds-bar" opacity="([\d.]+)"\/>/g))
     if (Math.abs(+x1 + bw - d.X) < 1 && Math.abs(+yy - d.ly) <= d.ph / 2 + 1) out += `<line x1="${d.X - d.pw / 2 - 4}" x2="${d.X + d.pw / 2 + 4}" y1="${yy}" y2="${yy}" class="ds-bar" opacity="${op}"/>`;
@@ -208,7 +221,7 @@ export function strip(clockNow, today = true, dayK = '') {
     // timetable has a run of it on the road.
     if (nowY !== null) {
       const d = nowDot(b, live, clockNow.min, y, lx, on, past, 6);
-      g += barsOut(g, d, 6) + d.svg;
+      g += barsOut(g, d, 6) + d.svg + d.mark;
       if (d.bus) feet[c] = { bus: d.bus, dl: d.dl };
     }
     svg += `<g>${g}</g>`;
@@ -299,8 +312,8 @@ export const dayRow = (days, pick, href) => {
   const words = off.map(name).reduce((a, w, i, all) => !i ? w : a + (i === all.length - 1 ? ' or ' : ', ') + w, '');
   return html`<nav class="seg ds-days" aria-label="Day">${btn.map(d => html`<a href="${href(d)}"${html.raw(d === pick ? ' aria-current="page"' : '')}>${d.label}</a>`)}</nav>${off.length ? html`<p class="ds-offdays">No buses ${words}</p>` : ''}`;
 };
-// A bus off its timetable as its pill, early and late, as its dots say it.
-const keyLine = (today, rings = true) => `<p class="ds-key">${today ? '<span class="ds-k"><i class="live"></i>Live</span>' + (rings ? '<span class="ds-k"><i></i>Scheduled</span>' : '') + ('<span class="ds-k"><b class="ds-kp early">+2</b>early</span><span class="ds-k"><b class="ds-kp behind">−3</b><b class="ds-kp late">−7</b>late</span>') + '<span aria-hidden="true">·</span>' : ''}<span>Tap a run for its stops.</span></p>`;
+// The buses as the day draws them: on time, early, a little late and late.
+const keyLine = (today, rings = true) => `<p class="ds-key">${today ? `<span class="ds-k">${keyBus('ontime', null)}Live</span>` + (rings ? '<span class="ds-k"><i></i>Scheduled</span>' : '') + `<span class="ds-k">${keyBus('early', -2)}early</span><span class="ds-k">${keyBus('behind', 3)}${keyBus('late', 7)}late</span>` + '<span aria-hidden="true">·</span>' : ''}<span>Tap a run for its stops.</span></p>`;
 
 // ---- A route's day: its buses down the day at 6 px a minute, the user's own scale ('i want route 1 to show 3 runs
 // in a view'), the same on every route so a run's length never lies; the route page's second view. The road's plan:
@@ -420,7 +433,14 @@ export function routeDay(ri0, clockNow, today = true) {
   const cols = slots.map((sl, c) => {
     const others = sl.some(b => b.keys.some(k => !mineK(k)));
     const LX = towns ? [24, 50] : [14, 40], lx = x => mineK(familyKey(x.r)) ? LX[0] : LX[1], left = (others ? LX[1] : LX[0]) + 16;
-    let svg = '', lab = '';
+    let svg = '', lab = '', out = '';   // `out`: the buses out now, over the names
+    // A loop's day without its Scheduled rings or the stroke to them (Aaron, 25 Nov, after its now line went: 'the
+    // scheduled bubbles'); its buses alone.
+    const nows = new Map(nowY === null ? [] : sl.map(b => [b, nowDot(b, live, nowMin, y, lx, on, past, 8, isLoopR(ri0))]));
+    // Words beside the line (a stop's name, a run's start) begin clear of a bus there, not under it: `at`, where they'd
+    // begin, and `yy`, their middle.
+    const clear = (yy, X, at) => { const d = [...nows.values()].find(d => d.bus && d.X === X && yy > d.ly - 18 && yy < d.ly + 22); return d ? Math.max(at, X + d.pw / 2 + 4) : at; };
+    const nameAt = (mm, X) => clear(y(mm), X, many ? X + 4 : left);
     for (const b of sl) {
       b.runs.forEach((x, i) => {
         const p = b.runs[i - 1], nx = b.runs[i + 1], X = lx(x), m = mineK(familyKey(x.r)), op = (past(x.b) ? 0.45 : 1) * (m ? 1 : 0.35);
@@ -442,35 +462,35 @@ export function routeDay(ri0, clockNow, today = true) {
             svg += `<line x1="${X - BW}" x2="${X + BW}" y1="${y(mm)}" y2="${y(mm)}" class="ds-bar" opacity="${op}"/>`;
             // A day's run that ends at the Center: when it gets in, as its stops on the way are said (the 16's 5:40 from
             // Preston ended at Anaya's Market, 6:23, its 6:30 at the Center nowhere).
-            if (w === 'ends' && !x.loop && m) lab += `<div class="rd-ks${past(mm) ? ' past' : ''}" style="top:${y(mm) - 9}px;left:${many ? X + 4 : left}px">${many ? '' : `<span>${clockShort(mm)}</span> `}${D.hub.name}</div>`;
+            if (w === 'ends' && !x.loop && m) lab += `<div class="rd-ks${past(mm) ? ' past' : ''}" style="top:${y(mm) - 9}px;left:${nameAt(mm, X)}px">${many ? '' : `<span>${clockShort(mm)}</span> `}${D.hub.name}</div>`;
             return;
           }
           svg += `<circle cx="${X}" cy="${y(mm)}" r="5" class="ds-ring" opacity="${op}"/>`;
-          lab += `<div class="rd-cap" style="top:${y(mm) + (w === 'from' ? -18 : 4)}px;left:${X + 12}px;opacity:${op}">${w} ${heardName(si).name}</div>`;
+          lab += `<div class="rd-cap" style="top:${y(mm) + (w === 'from' ? -18 : 4)}px;left:${clear(y(mm) + (w === 'from' ? -10 : 12), X, X + 12)}px;opacity:${op}">${w} ${heardName(si).name}</div>`;
         };
         if (!p || x.a - p.b > 45) cap(x.from, x.a, 'from');
         if (!nx || nx.a - x.b > 45) cap(x.to, x.b, 'ends');
         for (const mm of x.via || []) svg += `<line x1="${X - BW}" x2="${X + BW}" y1="${y(mm)}" y2="${y(mm)}" class="ds-bar" opacity="${(past(mm) ? 0.45 : 1) * (m ? 1 : 0.35)}"/>`;
         const k = familyKey(x.r), name = opOf(x.r) ? D.routes[x.r].long.split(/\s/)[0] : k;
-        lab += `<a class="rd-run${past(x.b) ? ' done' : ''}${m ? '' : ' other'}" href="#/stop/${D.stops[x.link.si].id}?run=${x.link.ti}&on=${ymd}" style="top:${y(x.a)}px;height:${Math.max(24, y(x.b) - y(x.a))}px;padding-left:${many ? LX[0] + 10 : left}px" aria-label="${routeName(x.r)}, ${clockText(x.a)}">${many ? '' : `<b style="color:${ink(x.r)}">${name}</b>`}<span>${clockShort(x.a)}</span></a>`;
+        lab += `<a class="rd-run${past(x.b) ? ' done' : ''}${m ? '' : ' other'}" href="#/stop/${D.stops[x.link.si].id}?run=${x.link.ti}&on=${ymd}" style="top:${y(x.a)}px;height:${Math.max(24, y(x.b) - y(x.a))}px;padding-left:${clear(y(x.a) + 14, X, many ? LX[0] + 10 : left)}px" aria-label="${routeName(x.r)}, ${clockText(x.a)}">${many ? '' : `<b style="color:${ink(x.r)}">${name}</b>`}<span>${clockShort(x.a)}</span></a>`;
         if (m && towns) lab += bands(x, X);
         if (m) {
-          for (const [mm, si] of keyStops(x)) { svg += `<circle cx="${X}" cy="${y(mm)}" r="3" class="rd-dot" opacity="${op}"/>`; lab += `<div class="rd-ks${past(mm) ? ' past' : ''}" style="top:${y(mm) - 9}px;left:${many ? X + 4 : left}px">${many ? '' : `<span>${clockShort(mm)}</span> `}${named(si)}</div>`; }
+          for (const [mm, si] of keyStops(x)) { svg += `<circle cx="${X}" cy="${y(mm)}" r="3" class="rd-dot" opacity="${op}"/>`; lab += `<div class="rd-ks${past(mm) ? ' past' : ''}" style="top:${y(mm) - 9}px;left:${nameAt(mm, X)}px">${many ? '' : `<span>${clockShort(mm)}</span> `}${named(si)}</div>`; }
         }
       });
       if (nowY !== null) {
-        // A loop's day without its Scheduled rings or the stroke to them (Aaron, 25 Nov, after its now line went: 'the
-        // scheduled bubbles'); its buses' red dots alone.
-        const d = nowDot(b, live, nowMin, y, lx, on, past, 8, isLoopR(ri0));
-        // The bus's link is the bar's, at the foot (the dot's a tap still, out of the tab order: one stop a bus).
-        svg += barsOut(svg, d, BW) + d.svg.replace('class="ds-busl"', 'class="ds-busl" tabindex="-1"');
+        const d = nows.get(b);
+        svg += barsOut(svg, d, BW) + d.svg;
+        // The bus over the towns and names beside the line, which cut its back off. Its link is the bar's, at the foot
+        // (the bus a tap still, out of the tab order: one stop a bus).
+        out += d.mark.replace('class="ds-busl"', 'class="ds-busl" tabindex="-1"');
         // Its number in the bar at the foot, as the Center's day has it (the user, 24 Nov, of the label on the bus over
         // the 15's stop names: 'too busy, let's put it at the bottom'). How late is in its dot, the pill (no words beside
         // it, nor under the number: 'make it consistent along routes too').
         if (d.bus) feet[c].push({ bus: d.bus, X: d.X, dl: d.dl });
       }
     }
-    return `<div class="rd-col"><svg width="60" height="${H}">${svg}</svg>${lab}</div>`;
+    return `<div class="rd-col"><svg width="60" height="${H}">${svg}</svg>${lab}${out ? `<svg width="60" height="${H}">${out}</svg>` : ''}</div>`;
   }).join('');
   const at = nowY !== null ? nowY : today && nowMin > bot ? H : 0;
   // The bar's columns as .rd-cols lays them (css .rd-feet: change the two together), each bus's number under its dot.
