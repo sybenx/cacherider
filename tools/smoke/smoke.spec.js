@@ -2966,7 +2966,7 @@ test('home on a day without buses: why at the top and when they\'re back, the Ce
       const x = t.dayFrom(c.ymd, k), next = t.dayFrom(c.ymd, k + 1).ymd;
       if (d.agencyRuns(x.ymd)) continue;
       if (!out.sunday && x.dow === 0 && !d.holidayOn(x.ymd) && d.agencyRuns(next)) out.sunday = { ymd: x.ymd, back: next };
-      if (!out.xmas && d.holidayOn(x.ymd) === 'Christmas Day') out.xmas = { ymd: x.ymd, weekday: x.dow % 6 !== 0, back: d.nextServiceDay({ ymd: x.ymd, min: 720 }) };
+      if (!out.xmas && d.holidayOn(x.ymd) === 'Christmas Day') out.xmas = { ymd: x.ymd, next: d.agencyRuns(next), weekday: x.dow % 6 !== 0, back: d.nextServiceDay({ ymd: x.ymd, min: 720 }) };
     }
     return out;
   });
@@ -2982,7 +2982,7 @@ test('home on a day without buses: why at the top and when they\'re back, the Ce
   if (!pick.xmas) return;
   const first = await firstOut(page, pick.xmas.back);
   await homeAt(page, pick.xmas.ymd, '12:00');
-  await expect(box.locator('.sub')).toHaveText(`Connect doesn't run on Christmas Day. Buses are back ${first.day} at ${first.time}.`);
+  await expect(box.locator('.sub')).toHaveText(`Connect doesn't run on Christmas Day. Buses are back ${pick.xmas.next ? 'tomorrow' : first.day} at ${first.time}.`);
   await expect(center).toContainText(first.who + first.time);
   // The shuttle's hours go by the day of the week, and nothing says whether it keeps the holiday
   if (pick.xmas.weekday) await expect(page.locator('a[href="#/map/usu"] .sub')).toHaveText('USU’s campus loops');

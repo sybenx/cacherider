@@ -148,13 +148,13 @@ function yoursNotice(yours, clockNow) {
 
 /** A day Connect doesn't run (a Sunday, a holiday), at the top of the page: why, and when the buses are back, by the
  *  first to leave the Transit Center that day (firstFromHub, the time the map's own line gives). Home said nothing of it:
- *  its times were tomorrow's, a small word beside each. After a holiday the day by its name, as that day's card at a
- *  stop has it ('Back Saturday'). Not beside Connect's own notice that it's closed that day. */
+ *  its times were tomorrow's, a small word beside each. The next day is 'tomorrow', as the
+ *  lines under it say. Not beside Connect's own notice that it's closed that day. */
 function offDayNotice(clockNow) {
   const ymd = clockNow.ymd;
   if (agencyRuns(ymd) || saidClosed(ymd)) return '';
   const back = nextServiceDay(clockNow), first = back && firstFromHub(back), away = back ? dayDiff(ymd, back) : 0;
-  const day = away === 1 && !holidayOn(ymd) ? 'tomorrow' : away < 7 ? back && dayName(back) : fmtDay(back, true);
+  const day = away === 1 ? 'tomorrow' : away < 7 ? back && dayName(back) : fmtDay(back, true);
   const when = back ? ` Buses are back ${day}${first ? ` at ${clockText(first.min)}` : ''}.` : '';
   return html`<div class="callout alert land-alert offday">${icon('moon', 20)}<div><b>No buses today</b><div class="sub">${offDayWords(ymd)}${when}</div></div></div>`;
 }
