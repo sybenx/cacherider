@@ -4001,9 +4001,12 @@ function pageSheet(page, app, fresh) {
   if (card.dataset.opening === page.key) { openingPeek(card); card.classList.add('peek'); card.dataset.tall = '1'; if (!again) setTimeout(() => { if (card.dataset.opening === page.key) openingPeek(card); }, 400); }
   card.classList.add('open');
 }
-/** The sheet's opening height: down to the next bus, or where that would take more than half the map (a long name,
- *  the road across), or there's none, to the head alone: the stop, its routes, the way there. It went on to the bus
- *  after, and at a stop with a stop across the road that was most of the screen, the map it was tapped on gone. */
+/** The sheet's opening height: down to the next bus, never more than half the map. Its two buttons come after it
+ *  (stop.js): ahead of it, they put it past half at nearly every stop with one across the road, and the card opened on
+ *  its head alone, the bus under the tabs. Where its row doesn't fit whole (a long name, a notice) but its time does, the half;
+ *  where that doesn't, to the last thing above it that does ('Last bus today left at 9:10 PM'); and with no bus to come,
+ *  to the head alone. It went on to the bus after, and at a stop with a stop across the road that was most of the screen,
+ *  the map it was tapped on gone. */
 function openingPeek(card) {
   const h = openingHeight(card);
   if (h === null) return fitPeek(card);
@@ -4015,7 +4018,12 @@ function openingHeight(card) {
   const H = map.getContainer().clientHeight, top = g ? g.getBoundingClientRect().top : card.getBoundingClientRect().top - card.scrollTop;
   const to = el => el.getBoundingClientRect().bottom - top + 1;
   let h = nx ? to(nx) : Infinity;
-  if (h > 0.5 * H) h = head ? to(head) : Infinity;
+  if (nx !== head && h > 0.5 * H) {   // (one and the same on the Pumpkin Walk's page)
+    const time = nx && nx.querySelector('.end > :first-child'), above = [];
+    for (let el = head && head.nextElementSibling; nx && el && el !== nx; el = el.nextElementSibling) if (!el.matches('.dayhead')) above.push(to(el));   // a day's heading with no bus under it says nothing
+    const fits = time && to(time) + 4 <= 0.5 * H ? 0.5 * H : above.reverse().find(x => x <= 0.5 * H);
+    h = fits ?? (head ? to(head) : Infinity);
+  }
   // A stop closed or skipped (a notice, or a detour seen from the buses): that's the news, in the opening height too,
   // whole where it fits, else its headline. A closed stop has no next bus, so it opened to the head alone, the notice
   // a swipe up out of sight.
@@ -4038,7 +4046,7 @@ function askMe() {
   selected = null; uHilite = ''; hiLines = []; hiLoops = []; applySelection();
   const card = col.querySelector('#mapcard');
   card.innerHTML = html`<div class="grip"></div><div class="head"><span class="eyebrow">Where are you?</span><div class="name"><span>Tap the map where you are</span></div>
-    <div class="muted">The stops nearest that spot come first, until you pick again or tap Near me. It stays on this device.</div></div>`;
+    <div class="muted">The stops nearest that spot come first, until you pick again or tap Near me.</div></div>`;
   card.classList.remove('hidden', 'peek');
   requestAnimationFrame(() => card.classList.add('open'));
 }
@@ -4569,7 +4577,7 @@ export function runFocus(si) {
 }
 
 // ---- a way from the directions page, drawn: each ride along its route's line in the route's colour (a shuttle's
-// along its loop), the walks dotted in the paper's ink along the paths, the steep ground red, the change ringed, the start and the end
+// along its loop), the walks dotted in the paper's ink along the paths, the steep ground by them red, the change ringed, the start and the end
 // marked, and only the stops it calls at, each tappable as anywhere. On a phone its card is the way's own, the others
 // a swipe away; beside a wide screen's panel the directions page stays, the way picked marked there.
 let JR = null, jrKey = null, jrFramed = null, jrBounds = null;
@@ -4589,12 +4597,19 @@ function addJourneyLayers(m) {
   m.addLayer({ id: 'jr-ends', type: 'circle', source: 'jr', filter: ['in', ['get', 'k'], ['literal', ['start', 'end']]], paint: { 'circle-radius': 8, 'circle-color': ['case', ['==', ['get', 'k'], 'end'], ink(), paperInk()], 'circle-stroke-width': 3, 'circle-stroke-color': ['case', ['==', ['get', 'k'], 'end'], paperInk(), ink()] } });
 }
 /** Steep ground (geo.js steepImage), in red under the routes: on the directions' map only, where a rider picks a way
- *  with walking in it. The walks are timed as if the town were flat; this is where it isn't. */
+ *  with walking in it, and only by the walks of the way drawn (the ride's hills are the bus's). The walks are timed as if
+ *  the town were flat; this is where it isn't. Its image is made again only when the walks are others, or the style is. */
+let steepWalks = null, steepKey = '';   // the walks of the way drawn, each its line; and the ones the image was made for
 function steepShown(m, on) {
-  if (on && !m.getSource('steep')) {
-    const img = steepImage();
-    if (!img) return;
-    m.addSource('steep', { type: 'image', ...img });
+  if (on) {
+    const key = JSON.stringify(steepWalks || []), src = m.getSource('steep');
+    if (!src || key !== steepKey) {
+      const img = steepWalks && steepWalks.length ? steepImage(steepWalks) : null;
+      if (!img) on = false;   // nobody on foot, or the lie of the land not in yet (asked again on the next tick)
+      else { steepKey = key; if (src) src.updateImage(img); else m.addSource('steep', { type: 'image', ...img }); }
+    }
+  }
+  if (on && !m.getLayer('jr-steep')) {
     // under the basemap's labels and the routes, whichever comes first: the street names stay clear of the red
     const ids = m.getStyle().layers.map(l => l.id), first = m.getStyle().layers.find(l => l.type === 'symbol');
     const before = first && ids.indexOf(first.id) < ids.indexOf('route-lines') ? first.id : 'route-lines';
@@ -4668,7 +4683,7 @@ async function mainJourney(J, app) {
   }
   if (!J) {
     if (!JR) return;
-    JR = null; jrKey = null; jrFramed = null;
+    JR = null; jrKey = null; jrFramed = null; steepWalks = null;
     steepShown(map, false);
     for (const id of ['run', 'jr']) if (map.getSource(id)) map.getSource(id).setData({ type: 'FeatureCollection', features: [] });
     for (const id of [...RUN_HIDE, 'stop-selected']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
@@ -4701,13 +4716,15 @@ async function mainJourney(J, app) {
   if (jrKey !== key || !JR) return;
   const lines = rides.map(l => ({ type: 'Feature', properties: { color: colOf(l), later: false }, geometry: { type: 'LineString', coordinates: l.u ? loopLeg(l) : fc ? runPath(fc, l.r, l.stops.map(si => [0, si])) : l.stops.map(si => [D.stops[si].lon, D.stops[si].lat]) } }));
   const ll = x => [jpt(x).lon, jpt(x).lat];
-  const marks = [];
+  const marks = [], onFoot = [];
   p.legs.forEach((l, k) => {
     if (l.kind === 'walk') {
       const a = k === 0 ? [J.from.lon, J.from.lat] : ll(l.from), b = k === p.legs.length - 1 ? [J.to.lon, J.to.lat] : ll(l.to);
       // Drawn along the sidewalks, paths and streets where they're known (geo.js walkWay), else straight: for the eye
       // only, the walk's minutes are the one rule's.
-      marks.push({ type: 'Feature', properties: { k: 'walk' }, geometry: { type: 'LineString', coordinates: walkWay(a[1], a[0], b[1], b[0]) } });
+      const coordinates = walkWay(a[1], a[0], b[1], b[0]);
+      onFoot.push(coordinates);
+      marks.push({ type: 'Feature', properties: { k: 'walk' }, geometry: { type: 'LineString', coordinates } });
     } else if (k > 0 && p.legs[k - 1].kind === 'ride') marks.push({ type: 'Feature', properties: { k: 'change' }, geometry: { type: 'Point', coordinates: ll(l.from) } });
     else if (k > 1 && p.legs[k - 1].kind === 'walk' && p.legs[k - 2].kind === 'ride') {
       marks.push({ type: 'Feature', properties: { k: 'change' }, geometry: { type: 'Point', coordinates: ll(p.legs[k - 2].to) } });
@@ -4719,6 +4736,7 @@ async function mainJourney(J, app) {
   map.getSource('run').setData({ type: 'FeatureCollection', features: lines });
   map.getSource('runt').setData({ type: 'FeatureCollection', features: [] });
   map.getSource('jr').setData({ type: 'FeatureCollection', features: marks });
+  steepWalks = onFoot; steepShown(map, true);
   // Framed when it's a new way (not when the feed only moved its minutes): the whole of it, above a phone's card.
   // A map just shown (a reload straight onto the way) may have no size yet: waited for, a few frames, and the way
   // framed only once it has one, or it's fitted to nothing and left there.

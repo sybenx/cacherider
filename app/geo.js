@@ -134,29 +134,50 @@ export const walkMetres = (lat1, lon1, lat2, lon2, d = distance(lat1, lon1, lat2
 /** Minutes walked from one point to another, at least one: the one reckoning for every walk the app times. */
 export const walkMins = (lat1, lon1, lat2, lon2, d = distance(lat1, lon1, lat2, lon2)) => Math.max(1, Math.ceil(walkMetres(lat1, lon1, lat2, lon2, d) / PACE));
 
-/** Steep ground, for the directions' map: the grid's cells (about 100 m north to south, 75 east to west: the grid is
- *  square in degrees) where the land rises SLOPE or more (6%, the grade a walk felt steep at when walks were timed by
- *  the climb), as an image in red, stronger the steeper, and its four corners for a map's image source; null without
- *  the grid. Made once. */
-const SLOPE = 0.06, SLOPE_FULL = 0.2;
+/** Steep ground by a trip's walks (each its line of [lon, lat]), for the directions' map: the grid's cells (about 100 m
+ *  north to south, 75 east to west: the grid is square in degrees) where the land rises SLOPE or more (6%, the grade a
+ *  walk felt steep at when walks were timed by the climb), as an image in red, stronger the steeper, and its four corners
+ *  for a map's image source; null without the grid. Only where someone's on foot: whole within NEAR_FULL metres of a
+ *  walk, fading out by NEAR. It was the whole grid, and a bus trip to Hyrum had the mountainside red to a hard straight
+ *  edge, where the grid ends, like ground closed off. The grid's reds are worked out once; each trip's image takes from
+ *  them the few cells by its walks. */
+const SLOPE = 0.06, SLOPE_FULL = 0.2, NEAR = 600, NEAR_FULL = 300;
 export const steepKnown = () => !!E;
-let steepImg;
-export function steepImage() {
-  if (steepImg !== undefined) return steepImg;
-  if (!E || typeof document === 'undefined') return null;
-  const { rows, cols } = E, cv = document.createElement('canvas');
+let steepRed;   // each cell's strength of red, the whole grid
+function steepCells() {
+  if (steepRed) return steepRed;
+  const { rows, cols } = E, red = new Uint8ClampedArray(rows * cols);
   const dy = 2 * E.dlat * 110540, dx = 2 * E.dlon * 111320 * Math.cos((E.lat0 - rows * E.dlat / 2) * Math.PI / 180);   // metres across two cells
-  cv.width = cols; cv.height = rows;
-  const cx = cv.getContext('2d'), img = cx.createImageData(cols, rows);
   const z = (r, c) => E.z[Math.max(0, Math.min(rows - 1, r))][Math.max(0, Math.min(cols - 1, c))];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const g = Math.hypot((z(r, c + 1) - z(r, c - 1)) / dx, (z(r + 1, c) - z(r - 1, c)) / dy);
-    const k = 4 * (r * cols + c), a = Math.max(0, Math.min(1, (g - SLOPE) / (SLOPE_FULL - SLOPE)));
-    img.data[k] = 214; img.data[k + 1] = 40; img.data[k + 2] = 40; img.data[k + 3] = g < SLOPE ? 0 : Math.round(80 + 100 * a);
+    red[r * cols + c] = g < SLOPE ? 0 : Math.round(80 + 100 * Math.min(1, (g - SLOPE) / (SLOPE_FULL - SLOPE)));
+  }
+  return steepRed = red;
+}
+export function steepImage(walks) {
+  if (!E || typeof document === 'undefined') return null;
+  const { rows, cols } = E, red = steepCells(), cv = document.createElement('canvas');
+  cv.width = cols; cv.height = rows;
+  const cx = cv.getContext('2d'), img = cx.createImageData(cols, rows);
+  for (let k = 0; k < img.data.length; k += 4) { img.data[k] = 214; img.data[k + 1] = img.data[k + 2] = 40; }
+  const cw = E.dlon * KX, ch = E.dlat * KY, pr = Math.ceil(NEAR / ch), pc = Math.ceil(NEAR / cw);   // a cell in metres, and how many of them NEAR is
+  for (const line of walks) {
+    const at = line.map(([lon, lat]) => [(lon - E.lon0) / E.dlon - 0.5, (E.lat0 - lat) / E.dlat - 0.5]);   // in cells, from the first one's middle
+    for (let i = 0; i < at.length; i++) {
+      const [ax, ay] = at[Math.max(0, i - 1)], [bx, by] = at[i], vx = (bx - ax) * cw, vy = (by - ay) * ch, v2 = vx * vx + vy * vy;
+      const r1 = Math.min(rows - 1, Math.ceil(Math.max(ay, by)) + pr), c1 = Math.min(cols - 1, Math.ceil(Math.max(ax, bx)) + pc);
+      for (let r = Math.max(0, Math.floor(Math.min(ay, by)) - pr); r <= r1; r++) for (let c = Math.max(0, Math.floor(Math.min(ax, bx)) - pc); c <= c1; c++) {
+        if (!red[r * cols + c]) continue;
+        const x = (c - ax) * cw, y = (r - ay) * ch, f = v2 ? Math.max(0, Math.min(1, (x * vx + y * vy) / v2)) : 0;
+        const q = Math.max(0, Math.min(1, (NEAR - Math.hypot(x - f * vx, y - f * vy)) / (NEAR - NEAR_FULL))), k = 4 * (r * cols + c) + 3;
+        img.data[k] = Math.max(img.data[k], Math.round(red[r * cols + c] * q * q * (3 - 2 * q)));   // eased in and out, no edge to see
+      }
+    }
   }
   cx.putImageData(img, 0, 0);
   const n = E.lat0, w = E.lon0, s = E.lat0 - rows * E.dlat, e = E.lon0 + cols * E.dlon;
-  return steepImg = { url: cv.toDataURL(), coordinates: [[w, n], [e, n], [e, s], [w, s]] };
+  return { url: cv.toDataURL(), coordinates: [[w, n], [e, n], [e, s], [w, s]] };
 }
 
 // ---- the busy roads (data/walks.json, tools/walks.py), their names for the ways' search below.

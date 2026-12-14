@@ -33,18 +33,22 @@ export function render({ id, full, run, on }, clockNow) {
   const where = html`${s.by ? html`<b>${s.by}</b> · ` : ''}${s.town && s.town !== 'Logan' ? s.town + ' · ' : ''}Stop ${stopNo(s) || s.id}${sd ? ` · ${sd}` : ''}`;
   // Across the road, the stop for the other way and the commonest wrong one to stand at: this side and that side as
   // two buttons under the name, each with the way its buses run, the map above labelled to match (map.js sideLabels).
-  // The way here and on from here as two buttons under the name, where they're seen: the user, 'somehow "How to get
-  // here and > From here" are hidden way down on the page. i think they should be more obvious buttons and the compass
-  // can be either ripped out or made smaller. i'm not sold on the compass anyway.', then 'compass does work, so maybe
-  // keep it': kept, small, at the foot of the page after the times.
+  // The way here and on from here as two buttons right after the next bus, ahead of the rest of the times: the user,
+  // 'somehow "How to get here and > From here" are hidden way down on the page. i think they should be more obvious
+  // buttons and the compass can be either ripped out or made smaller. i'm not sold on the compass anyway.', then
+  // 'compass does work, so maybe keep it': kept, small, at the foot of the page after the times. (They were under the
+  // name, ahead of the next bus, and on a phone the card opened with the bus under the tabs.) With no bus to come,
+  // after the words that say so.
   const goBtns = html`<div class="gobtns"><a class="btn btn-secondary" href="#/go/${s.id}">${icon('route', 16)}How to get here</a><a class="btn btn-secondary" href="#/go/-/${atPath({ lat: s.lat, lon: s.lon, label: s.name })}">${icon('fwd', 16)}From here</a></div>`;
-  parts.push(html`<div class="head"><h1>${s.name}</h1><span class="where">${where}</span>${routeLinks(si)}${s.twin ? sidesRow(si) : ''}${goBtns}</div>`);
+  parts.push(html`<div class="head"><h1>${s.name}</h1><span class="where">${where}</span>${routeLinks(si)}${s.twin ? sidesRow(si) : ''}</div>`);
   // What a timed stop means, and the compass (which way and how far, turning with the phone, whenever there's a fix):
   // after the times, not ahead of them.
   const g = app.geo, tp = tpLine(si), dial = g ? html.raw(pointerDial(s.lat, s.lon, g, s.name).replace('class="dial"', 'class="dial small"')) : '';
   const tail = tp || dial ? html`<div class="stoptail">${tp}${dial}</div>` : '';
 
-  const aside = [];   // the shuttle stop on the same pole
+  // What's always so here, after the next bus and the two buttons: neither changes with the day, and ahead of the bus
+  // they put it under the tabs as the card opened.
+  const aside = [];   // the shuttle stop on the same pole; a POOL pickup
   const sh = U && U.sharedByCvtd[si];
   if (sh) {
     const us = U.stops[sh.i];
@@ -52,7 +56,6 @@ export function render({ id, full, run, on }, clockNow) {
       <div class="mid"><span class="eyebrow">USU shuttle · ${m2(sh.d)}</span><span class="name">${us.name}</span><div class="when">${chips(us.routes, 20)}${liveTag()}</div></div>
       <span class="muted">${icon('fwd', 20)}</span></a>`);
   }
-  parts.push(...aside);
   const nt0 = newTimetable(clockNow);
   const nt = nt0 && timesChange(si, nt0) ? nt0 : null;   // said only where this stop's times change
   const td = today(si, clockNow);
@@ -82,9 +85,8 @@ export function render({ id, full, run, on }, clockNow) {
     parts.push(html`<div class="callout alert">${icon('ban', 20)}<div><b class="${closed.size || s.out ? 'warnmark' : ''}">${head}</b>${outLine}${alerts.map(a => html`<div class="sub"><b>${a.title}</b>${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</div>`)}</div></div>`);
   }
 
-  // A bus stop that is also a POOL pickup: the on-demand ride goes from here too. After the notices and detours, which
-  // change; this doesn't.
-  if (poolAt(si)) parts.push(html`<div class="notice">${icon('info', 16)}<span>Also a <b>POOL</b> pickup: ${D.agency.brand}'s on-demand ride around ${POOL.towns.slice(0, 3).join(', ')}, zero fare, booked in the On-Demand app or on <a href="tel:${POOL.phone}">${POOL.phone}</a>. <a href="${POOL.url}" target="_blank" rel="noopener">How it works</a></span></div>`);
+  // A bus stop that is also a POOL pickup: the on-demand ride goes from here too.
+  if (poolAt(si)) aside.push(html`<div class="notice">${icon('info', 16)}<span>Also a <b>POOL</b> pickup: ${D.agency.brand}'s on-demand ride around ${POOL.towns.slice(0, 3).join(', ')}, zero fare, booked in the On-Demand app or on <a href="tel:${POOL.phone}">${POOL.phone}</a>. <a href="${POOL.url}" target="_blank" rel="noopener">How it works</a></span></div>`);
 
   if (allClosed) {
     // Nothing to schedule here; the callout above has said why.
@@ -116,7 +118,7 @@ export function render({ id, full, run, on }, clockNow) {
   }
   if (!next.length) {
     parts.push(allClosed ? html`<div class="empty"><h2>Nothing scheduled</h2><p>Departures return when the detour ends.</p></div>` : html`<div class="empty"><h2>Nothing scheduled</h2><p>No departures from this stop in the next week.</p></div>`);
-    parts.push(tail);
+    parts.push(goBtns, ...aside, tail);
     return { html: html`<div class="stop-page">${html.raw(parts.join(''))}</div>`, title: s.name, mount, keepScroll: true };
   }
 
@@ -138,7 +140,7 @@ export function render({ id, full, run, on }, clockNow) {
   // it's soon; the detour that pushed it off.
   if (first.day !== 0) parts.push(dayHead(si, first.ymd, clockNow.ymd));
   const firstRel = first.day === 0 ? undefined : closed.has(first.r) ? String(dayWord) : minsTo(first, clockNow) < 180 ? undefined : '';
-  parts.push(depRow(first, clockNow, { size: 42, cls: 'next', away: true, relHtml: firstRel, there: true, last: lastLine(first), attrs: first.trip !== undefined ? ` data-trip="${first.trip}" data-on="${first.ymd}"` : '' }));
+  parts.push(depRow(first, clockNow, { size: 42, cls: 'next', away: true, relHtml: firstRel, there: true, last: lastLine(first), attrs: first.trip !== undefined ? ` data-trip="${first.trip}" data-on="${first.ymd}"` : '' }), goBtns, ...aside);
 
   // Today's buses here all gone: the whole day to show is the next day with buses, not a list of ones already run.
   const todayAll = td.all.map(t => lively({ ...t, day: 0, ymd: clockNow.ymd }));

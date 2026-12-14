@@ -2087,10 +2087,39 @@ test('a closed stop tapped on a phone: its closure in the card as it opens, not 
 
 test('a stop\'s card on a phone, as the Center\'s board: rests at its next bus, folds to its head, and goes', PHONE, async ({ page }) => {
   await open(page);
-  const id = await page.evaluate(async () => { const d = await import('/app/data.js'); return d.D.stops.find(s => !s.hub && s.routes.length && !s.out).id; });
+  // The next bus as the card opens, at noon on a weekday, the stop across the road and all: its time was under the tabs at
+  // seven stops of eight. Its two buttons come right after it, and the map keeps half. A weekday with no holiday in its
+  // week ahead: two notices ahead of the bus (a Saturday's, and the holiday's) are more than half a short phone holds.
+  const noon = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    for (let k = 0; k < 40; k++) { const x = t.dayFrom(c.ymd, k); if (x.dow % 6 !== 0 && d.agencyRuns(x.ymd) && !d.daysOff(x.ymd, 7).length) return [+x.ymd.slice(0, 4), +x.ymd.slice(4, 6) - 1, +x.ymd.slice(6)]; }
+    return null;
+  });
+  expect(noon, 'a plain weekday in the timetable').not.toBeNull();
+  await page.clock.setFixedTime(new Date(...noon, 12, 3));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  const id = await page.evaluate(async () => { const d = await import('/app/data.js'); return d.D.stops.find(s => !s.hub && s.routes.length && !s.out && s.twin && !d.D.stops[s.twin[0]].out).id; });
+  const card = page.locator('#mapcard'), size = page.viewportSize();
+  for (const height of [740, 839]) {
+    await page.setViewportSize({ width: 412, height });
+    await go(page, '#/map');
+    await expect(card).not.toHaveClass(/\bopen\b/);
+    await go(page, '#/map/' + id);
+    await mapReady(page);
+    await expect(card).toHaveClass(/open/);
+    await expect(card.locator('.sides')).toBeVisible();
+    await still(card.locator('.grip'));
+    const time = await card.locator('.next .end > :first-child').boundingBox(), tabs = await page.locator('#tabs').boundingBox(), map = await page.locator('#map').boundingBox();
+    expect(time.y + time.height, `the next bus's time above the tabs at 412x${height}`).toBeLessThanOrEqual(tabs.y);
+    expect((await card.locator('.grip').boundingBox()).y - map.y).toBeGreaterThanOrEqual(0.5 * map.height - 2);
+    expect(await card.locator('.next + .gobtns a').count()).toBe(2);
+  }
+  await page.setViewportSize(size);
+  await go(page, '#/map');
+  await expect(card).not.toHaveClass(/\bopen\b/);
   await go(page, '#/map/' + id);
   await mapReady(page);
-  const card = page.locator('#mapcard');
   await expect(card).toHaveClass(/open/);
   await page.waitForTimeout(800);
   const cdp = await page.context().newCDPSession(page);
@@ -3956,7 +3985,7 @@ test('a page that breaks, and bus times that don\'t come, say so in plain words 
   page.errs.length = 0;   // the ones it was made to log
 });
 
-test('walks by the one rule, the same before and after the paths load; steep ground red on the directions map only', PHONE, async ({ page }) => {
+test('walks by the one rule, the same before and after the paths load; steep ground red by the walks, on the directions map only', PHONE, async ({ page }) => {
   // The user: 'map routing. we should do it the stupid way, lots of options, fast and stupid', and 'show where there are
   // steep areas somehow. a red overlay on land showing on particularly steep slopes that's only visible in routing view'.
   await open(page);
@@ -3973,6 +4002,25 @@ test('walks by the one rule, the same before and after the paths load; steep gro
   const vis = () => page.evaluate(() => { const m = window.__map; return m && m.getLayer('jr-steep') ? m.getLayoutProperty('jr-steep', 'visibility') : 'none'; });
   await expect.poll(vis, { timeout: 20_000 }).toBe('visible');
   await expect(page.locator('[data-steep], [data-xing]')).toHaveCount(0);   // no Avoid steep, no Crosswalks: the map shows the hills
+  // Red only by the walks: the bench above campus is, and nothing past 600 m of anyone on foot, where the whole
+  // mountainside was. Each red cell of the image against its nearest walk drawn.
+  const red = () => page.evaluate(async () => {
+    const m = window.__map, src = m.getSource('steep'), fs = (await m.getSource('jr').getData()).features.filter(f => f.properties.k === 'walk').map(f => f.geometry.coordinates);
+    const im = new Image(); im.src = src.url; await im.decode();
+    const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+    const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0);
+    const px = cx.getImageData(0, 0, im.width, im.height).data, [[w, n], , [e, s]] = src.coordinates;
+    const far = (lon, lat) => Math.min(...fs.flatMap(line => line.slice(1).map((b, i) => {
+      const a = line[i], X = q => (q[0] - lon) * 83060, Y = q => (q[1] - lat) * 110540, vx = X(b) - X(a), vy = Y(b) - Y(a), v2 = vx * vx + vy * vy;
+      const f = v2 ? Math.max(0, Math.min(1, -(X(a) * vx + Y(a) * vy) / v2)) : 0; return Math.hypot(X(a) + f * vx, Y(a) + f * vy); })));
+    let cells = 0, farthest = 0;
+    for (let r = 0; r < im.height; r++) for (let c = 0; c < im.width; c++) if (px[4 * (r * im.width + c) + 3]) { cells++; farthest = Math.max(farthest, far(w + (c + 0.5) * (e - w) / im.width, n + (r + 0.5) * (s - n) / im.height)); }
+    return { cells, farthest, walks: fs.length };
+  });
+  const hill = await red();
+  expect(hill.walks).toBeGreaterThan(0);
+  expect(hill.cells).toBeGreaterThan(0);
+  expect(hill.farthest).toBeLessThan(605);
   await go(page, '#/map');
   await expect.poll(vis, { timeout: 10_000 }).toBe('none');
 });
