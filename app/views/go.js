@@ -231,7 +231,7 @@ export function render({ to, from, at, plan, t }, clockNow) {
   return { html: sheet(J, parts, c, !!fixed, also), mount, title: 'Directions', keepScroll: true, journey: J };
 }
 /** Both ends of each walk of the way drawn, [lon, lat], as the map draws them (map.js drawJourney). */
-const footEnds = J => J.plan.legs.flatMap((l, k, all) => {
+const footEnds = J => J.plans[J.i].legs.flatMap((l, k, all) => {
   if (l.kind !== 'walk') return [];
   const at = x => typeof x === 'string' ? U.stops[+x.slice(1)] : stop(x);
   return [k === 0 ? J.from : at(l.from), k === all.length - 1 ? J.to : at(l.to)].map(p => [p.lon, p.lat]);
