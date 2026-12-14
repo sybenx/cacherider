@@ -440,13 +440,13 @@ function busFor(t, s, first) {
   const ob = own && findBus(own), oy = ob && busNth(ob);
   return own && !(oy && oy.key === x.key && oy.n !== x.n) ? own : null;
 }
-/** Which of its route's buses a row's is, as dispatch writes it ('G2', '15(2)'; the user, 2026-12-03: 'GREEN • G2',
- *  small and quiet), where the route runs two or more that day: a tap
- *  lights it, where it's out. */
+/** Which of its route's buses a row's is, as dispatch writes it ('bus G2', 'bus 15(2)'; the user, 2026-12-03: 'GREEN •
+ *  G2', small and quiet), where the route runs two or more that day: a tap lights it, where it's out. 'bus' before it
+ *  because 'G2' alone, at the Center, read as a bay to stand at. */
 function busTag(t, id) {
   const x = t.trip !== undefined && !t.cancelled ? busOf(t.trip, t.ymd) : null;
   if (!x || x.of < 2) return '';
-  const name = busCode(t.r, x.n) || busName(t.r, x.n), full = busName(t.r, x.n);
+  const code = busCode(t.r, x.n), full = busName(t.r, x.n), name = code ? 'bus ' + code : full;
   if (!id) return html`<span class="tcl-bus"><i aria-hidden="true">•</i>${name}</span>`;
   const on = !!litOn && litOn.key === 'bus:' + id;
   return html`<span class="tcl-bus lights${on ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${on}" data-lit="bus:${id}" data-buses="${id}" title="Show ${full} on the map"><i aria-hidden="true">•</i>${name}</span>`;
@@ -482,7 +482,9 @@ function boardBody(st, clockNow) {
     // A tap: its bus on the map, where there's one; else the route, its next few and its day from here.
     const href = bus ? '#/map/bus/' + encodeURIComponent(bus) : '#/hub/' + encodeURIComponent(s.k);
     const k = familyKey(t.r);
-    return html`<a class="tcl-row${litMap && litMap.keys.includes(k) ? ' hov' : ''}" data-k="${k}" href="${href}">${badge(t.r, 26)}<span class="tcl-to"><span class="tcl-hs">${headsign(t)}</span>${busTag(t, id)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
+    // Wrapped where it's too much for one line: on a small phone a last run's tag beside 'bus 12(2)' cut where it goes
+    // ('to Hy…'), so the tag goes under.
+    return html`<a class="tcl-row${litMap && litMap.keys.includes(k) ? ' hov' : ''}" data-k="${k}" href="${href}">${badge(t.r, 26)}<span class="tcl-to" style="flex-wrap:wrap"><span class="tcl-hs">${headsign(t)}</span>${busTag(t, id)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
   };
   const out = groups.map(({ g, t, rows: rs }) => {
     // How long till it goes, by the one clock (time.js): from the minute's start, 'leaving now' at its minute and past it

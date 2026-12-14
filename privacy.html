@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy · Cache Rider</title>
-<meta name="description" content="Cache Rider's privacy policy: nothing about you leaves your device.">
+<meta name="description" content="Cache Rider's privacy policy: what stays on your device, and the little that leaves it.">
 <style>
   :root { color-scheme: light dark; --bg: #f2f2f3; --fg: #1d1f20; --muted: #5c6066; --line: rgba(29,31,32,.15); }
   @media (prefers-color-scheme: dark) { :root { --bg: #101214; --fg: #eef0f2; --muted: #b3b6bb; --line: rgba(238,240,242,.15); } }
@@ -20,13 +20,14 @@
 <body>
 <main>
 <h1>Cache Rider privacy policy</h1>
-<p class="muted">Applies to the Cache Rider website (cacherider.com), the Android app, and the watchface companion. Last updated 24 November 2026.</p>
+<p class="muted">Applies to the Cache Rider website (cacherider.com), the Android app, and the watchface companion. Last updated 14 December 2026.</p>
 
 <h2>The short version</h2>
-<p>Nothing about you leaves your device, except a push address if you turn on notifications (below). Cache Rider has no accounts, no analytics, no advertising, no cookies and no tracking of any kind. It does not collect, store, sell or share personal data.</p>
+<p>The website and the Android app never send your location, your saved stops or anything you type. Two things can leave your device, both explained below: a push address, if you turn on notifications; and, if you use the Headway watchface, the stops it is answering for and your rough location, for the weather and its "flick anywhere" option. Apart from those, Cache Rider does not collect, store or share personal data, and it never sells any. It has no accounts, no analytics, no advertising, no cookies and no tracking of any kind.</p>
 
 <h2>Location</h2>
-<p>If you choose to share your location, the app uses it on your device only, to sort stops by distance, to point the compass at a stop, and to show where you are on the map. Your location is never sent to us or to anyone else. You can turn it off at any time in the app or in your device's settings.</p>
+<p>If you choose to share your location, the website and the Android app use it on your device only, to sort stops by distance, to plan trips from where you are, to point the compass at a stop, and to show where you are on the map. They never send it to us or to anyone else. The last place found is kept on your device, so the app opens where you were; turning location off in the app removes it. You can turn location off at any time in the app or in your device's settings.</p>
+<p>The Headway watchface is separate, and does send your rough location: see "The watchface" below.</p>
 
 <h2>Notifications</h2>
 <p>Notifications of new service alerts are off unless you turn them on (About, Service alerts). When you do, your browser makes a push address for Cache Rider and the app sends it to the relay at live.cacherider.com, which keeps it so it can send each new alert there through your browser's own push service (Google's for Chrome and Android, Apple's for an iPhone, Mozilla's for Firefox). The address identifies only that browser's notifications for Cache Rider: no name, location, saved stops or anything else of yours is sent or kept with it. The alerts are encrypted so the push service can't read them. Turning notifications off deletes the address from the relay; so does the push service reporting that it no longer works.</p>
@@ -38,7 +39,7 @@
 <p>The Headway watchface's phone side asks the relay at live.cacherider.com for live times at the stops it is answering, by their stop numbers, and downloads those stops' timetables from GitHub Pages (sybenx.github.io), so both see which stops you flicked near; neither request carries anything else about you, and the relay stores neither. For the weather it sends your location, rounded to about 100 m, to Open-Meteo. If you turn on its "flick anywhere" option, it sends your location, rounded the same way, to Transitous; that option is off unless you choose it.</p>
 
 <h2>What stays on your device</h2>
-<p>Your saved stops, recent stops, settings, the timetable and the offline map are kept in your browser's or the app's local storage on your device. They are yours; clearing the site's data removes them.</p>
+<p>Your saved stops, places and trips, recent stops, settings, the last place found (if you share your location), the timetable and the offline map are kept in your browser's or the app's local storage on your device. They are yours; clearing the site's data removes them.</p>
 
 <h2>Testing the Android app, and feedback</h2>
 <p>If you choose to test the Android app before it is public on Google Play, you join a Google Group with your Google account and opt in on Google Play. Google holds that membership, and Cache Rider's maker, who manages the test, can see the account's email address there; it is used only to run the test, and leaving the group ends it. The website and the app themselves collect nothing for this. If you send feedback by email, the maker reads it to answer you and to improve the app, and it is not shared.</p>
@@ -47,7 +48,7 @@
 <p>"Walk there" opens your device's own maps app with a stop as the destination. What happens there is governed by that app's privacy policy, not this one.</p>
 
 <h2>Children</h2>
-<p>The app collects no data from anyone, including children.</p>
+<p>Apart from the push address for notifications (above), the app collects no data from anyone, including children.</p>
 
 <h2>Changes and contact</h2>
 <p>If this policy ever changes, the change will appear on this page with a new date. Questions go to the address on the app's Google Play listing, or open an issue at <a href="https://github.com/sybenx/cacherider">github.com/sybenx/cacherider</a>.</p>

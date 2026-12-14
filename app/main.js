@@ -216,7 +216,8 @@ function sync(a, b) {
     // The box with the focus not even its attributes: a value the markup sets is the box's until it's typed in (a time
     // being picked on the directions page).
     if ((x.tagName === 'INPUT' || x.tagName === 'TEXTAREA') && x === document.activeElement) continue;
-    for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+    // A fold the rider opened (<details>) stays open: the markup never says so.
+    for (const at of [...x.attributes]) if (!y.hasAttribute(at.name) && !(x.tagName === 'DETAILS' && at.name === 'open')) x.removeAttribute(at.name);
     for (const at of y.attributes) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
     if (x.tagName === 'INPUT' || x.tagName === 'TEXTAREA') continue;   // a box being typed in is left be
     sync(x, y);
@@ -274,7 +275,9 @@ export async function render(tick = false) {
     else view = home.render({}, clockNow);
   } catch (e) {
     console.error(e);
-    view = { html: html`<div class="empty"><h2>Something went wrong</h2><p>${e.message}</p></div>` };
+    // The page that broke has a way out: the error's own words are the console's, and no use to a rider. No way home
+    // from home itself.
+    view = { html: html`<div class="empty"><h2>This page didn't load</h2><button class="btn btn-primary" type="button" onclick="location.reload()">Reload</button>${name === 'home' ? '' : html`<a class="btn btn-secondary" href="#/">Go to the home page</a>`}</div>` };
   }
   // A stop page reached from the Map tab on a phone is a sheet over the map: a swipe down at its top sends it back. The mark survives the minute's redraws of the same page.
   // a stop, a shuttle stop, a shuttle route; and the Pumpkin Walk's, on a phone the map of the walk with the page its card
@@ -372,6 +375,20 @@ function runSheetOf(view) {
 }
 
 // ---- location: asked for in words first, then of the browser
+/** How to let location through once it's been refused, as far as the browser can be told: a browser that was told no
+ *  doesn't ask again by itself. An iPhone keeps it in its Settings, under the browser's name; Safari on a Mac in its
+ *  own; the rest behind the icon beside the address, which the app on a home screen hasn't got. */
+function howToAllow() {
+  const ua = navigator.userAgent, tap = navigator.maxTouchPoints ? 'tap' : 'click';
+  if (isIOS()) {
+    const it = /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : /EdgiOS/.test(ua) ? 'Edge' : 'Safari Websites';
+    return `In the Settings app, open Privacy & Security, Location Services, ${it}, and choose While Using the App. Then close Cache Rider and open it again.`;
+  }
+  if (standalone() || inPlayApp()) return `Open cacherider.com in your browser, ${tap} the icon beside the web address and allow location. Then come back and try again.`;
+  if (/Macintosh/.test(ua) && /Version\/[\d.]+ Safari/.test(ua)) return 'In Safari’s Settings, open Websites, then Location, and allow cacherider.com. Then try again.';
+  return `${cap(tap)} the icon beside the web address and allow location. Then try again.`;
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 export function askLocation(onDone) {
   const blocked = pref('near') === 'blocked';
   const sheet = document.createElement('div');
@@ -379,8 +396,8 @@ export function askLocation(onDone) {
     <div class="grip"></div>
     <div class="title">${icon(blocked ? 'ban' : 'near', 26)}<h2>${blocked ? 'Location is blocked' : 'Sort stops by distance?'}</h2></div>
     ${blocked
-      ? html`<p>Your browser is refusing to share your location with Cache Rider. Allow it in the site settings for this page, then try again.</p><p class="sub">Search and browsing by route work without it.</p>`
-      : html`<p>Your browser will ask to share your location. Cache Rider uses it on this device to list the nearest stops first. It isn't sent anywhere or stored.</p><p class="sub">Search and browsing by route work without it.</p>`}
+      ? html`<p>${howToAllow()}</p><p class="sub">Search and browsing by route work without it.</p>`
+      : html`<p>Your browser will ask to share your location, to list the nearest stops first.</p><p class="sub">Search and browsing by route work without it.</p>`}
     <button class="btn btn-primary btn-lg blueprint" data-act="go"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>${blocked ? 'Try again' : 'Use my location'}</button>
     <button class="btn btn-secondary btn-lg" data-act="pick">Pick a spot on the map</button>
     <button class="btn btn-secondary btn-lg" data-act="no">Not now</button>
@@ -691,8 +708,9 @@ async function boot() {
     // Nothing to show without it, and nothing to pull: the page doesn't scroll as a whole (overscroll is off, for the
     // map). It said 'pull to refresh', and a first open on a weak signal sat there, an iPhone's home-screen app above
     // all (it starts with nothing of Safari's). Try again, and again by itself when the phone's back online.
-    side.innerHTML = html`<div class="empty"><h2>Couldn't load the timetable</h2><p>${e.message}. Check the connection and try again.</p><button class="btn btn-primary" type="button" id="retry">Try again</button></div>`;
-    const again = () => { window.removeEventListener('online', again); side.innerHTML = html`<div class="empty"><p>Loading the timetable…</p></div>`; boot(); };
+    console.error(e);
+    side.innerHTML = html`<div class="empty"><h2>The bus times didn't load</h2><p>Check your connection and try again.</p><button class="btn btn-primary" type="button" id="retry">Try again</button></div>`;
+    const again = () => { window.removeEventListener('online', again); side.innerHTML = html`<div class="empty"><p>Loading the bus times…</p></div>`; boot(); };
     side.querySelector('#retry').onclick = again;
     window.addEventListener('online', again);
     return;

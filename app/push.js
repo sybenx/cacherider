@@ -23,18 +23,31 @@ export async function pushSub() {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
-/** On: the phone's say-so, its push address, the relay told. Answers '' or why not. */
+const ios = () => !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+/** An iPhone's or iPad's browser that has notifications only once the app's on its home screen. */
+export const needsHome = () => !canPush() && ios() && navigator.standalone !== true;
+/** Where to allow them once they've been refused: the browser won't ask twice, so it's the phone's settings for an app
+ *  on the home screen, the address bar's icon for a page in a browser. */
+function howToAllow() {
+  if (ios()) return 'In the Settings app, open Notifications, then Cache Rider, and allow them.';
+  const app = matchMedia('(display-mode: standalone)').matches;
+  if (app && /Android/i.test(navigator.userAgent)) return 'Hold the Cache Rider icon on your home screen, open App info, then Notifications, and allow them.';
+  return (app ? 'Open cacherider.com in your browser, then use' : 'Use') + ' the icon beside the web address to allow them.';
+}
+/** On failed with nothing more to say than that: no signal, or a browser with no push service behind it. */
+export const PUSH_FAILED = 'Notifications couldn’t be turned on. Check your connection and try again, or try another browser.';
+/** On: the phone's say-so, its push address, the relay told. Answers '' or why not, and what to do about it. */
 export async function pushOn() {
   const ok = await Notification.requestPermission();
-  if (ok === 'denied') return 'Notifications are blocked for Cache Rider in this browser’s settings.';
-  if (ok !== 'granted') return 'Notifications weren’t allowed.';
+  if (ok === 'denied') return 'Notifications are blocked for Cache Rider. ' + howToAllow();
+  if (ok !== 'granted') return 'Notifications are still off. To get them, try again and choose Allow.';
   const reg = await worker();
   if (!reg) return 'Cache Rider is still setting up on this device. Try again in a minute.';
   let sub;
   try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key() }); }
-  catch { return 'This browser couldn’t set up notifications.'; }
+  catch (e) { console.warn('push', e); return PUSH_FAILED; }
   try { const r = await post('push', sub.toJSON()); if (!r.ok) throw 0; }
-  catch { await sub.unsubscribe().catch(() => {}); return 'Couldn’t reach Cache Rider’s server. Try again in a minute.'; }
+  catch { await sub.unsubscribe().catch(() => {}); return 'Notifications couldn’t be turned on. Check your connection and try again in a minute.'; }
   return '';
 }
 
@@ -50,7 +63,6 @@ export async function pushOff() {
 // put away (✕, for good on this device). Aaron, 4 Dec: the switch was only in About, and no phone had turned it on.
 // A browser shows its Allow box only after a tap, so it's an offer, not a prompt.
 const OFFER = 'pushoffer';
-const ios = () => !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const ON_WORDS = 'On. Turn them off in About → Service alerts.';
 
 /** The offer's markup, '' where there's nothing to offer: put away, blocked, or a browser with no push (but an
@@ -59,7 +71,7 @@ export function offerHTML() {
   const icon = (n, size) => iconSvg(n, size, 1.5, 'none');
   if (pref(OFFER)) return '';
   const x = `<button type="button" class="x" data-act="no" aria-label="Don't offer again">${icon('close', 18)}</button>`;
-  if (!canPush()) return ios() && navigator.standalone !== true ? `<div class="pushoffer" id="pushoffer">${icon('bell', 18)}<span class="t">Add Cache Rider to your home screen to get new alerts as notifications</span>${x}</div>` : '';
+  if (!canPush()) return needsHome() ? `<div class="pushoffer" id="pushoffer">${icon('bell', 18)}<span class="t">Add Cache Rider to your home screen to get new alerts as notifications</span>${x}</div>` : '';
   if (Notification.permission === 'denied') return '';
   return `<div class="pushoffer" id="pushoffer" hidden>${icon('bell', 18)}<span class="t">Get new alerts as notifications</span><button type="button" class="btn btn-secondary" data-act="on">Turn on</button>${x}</div>`;
 }
@@ -73,7 +85,7 @@ export function wireOffer(el) {
   pushSub().then(s => { if (!s) o.hidden = false; }, () => {});
   on.onclick = async () => {
     on.disabled = true;
-    const why = await pushOn().catch(() => 'This browser couldn’t set up notifications.');
+    const why = await pushOn().catch(() => PUSH_FAILED);
     // Blocked in the Allow box: no Turn on left that can only fail again; the ✕ stays. (A card redrawn while the box
     // was up has this on a node gone: on, the next one offers nothing; not on, it offers again.)
     if (why) { t.textContent = why; if (Notification.permission === 'denied') on.remove(); else on.disabled = false; return; }

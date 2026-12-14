@@ -52,8 +52,7 @@ export function openSave(at) {
     <p class="pd-where">${esc(own)}</p>
     <div class="pd-names">${[...ROLES, own].map(chip).join('')}</div>
     <form class="pd-other"><input class="input" name="n" maxlength="30" placeholder="Another name, like Mom's" aria-label="Another name" value="${was && ![...ROLES, own].includes(was.name) ? esc(was.name) : ''}"><button class="btn btn-secondary" type="submit">Save</button></form>
-    ${was ? `<button type="button" class="btn btn-ghost pd-forget">Remove from saved places</button>` : ''}
-    <p class="fine pd-note">Kept on this phone only.</p>`;
+    ${was ? `<button type="button" class="btn btn-ghost pd-forget">Remove from saved places</button>` : ''}`;
   const done = name => { savePlace(at, name); dlg.close(); };
   dlg.querySelector('.sd-close').onclick = () => dlg.close();
   for (const b of dlg.querySelectorAll('.pd-name')) b.onclick = () => done(b.dataset.name);

@@ -100,11 +100,11 @@ export const sched = (t, more = '') => raw(t && t.req
 export const corners = () => raw('<i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>');
 
 /** What a departure is headed for: 'to N Logan · CV Hospital', 'to Preston', 'Island · Wilson · Tabernacle', 'Green
- *  Loop'. The feed's headsign where it names a place; where it only says 'Southbound' or 'Route 06', where the way
+ *  Loop' (by its route's name: the feed's headsign for the Blue Loop is in capitals, 'BLUE LOOP'). The feed's headsign where it names a place; where it only says 'Southbound' or 'Route 06', where the way
  *  ends by the timetable (`dirName`), and the feed's word only when that can't be told. */
 export function headsign(t) {
   const h = D.headsigns[t.h], r = route(t.r);
-  if (h && /loop$/i.test(h)) return h;
+  if (h && /loop$/i.test(h)) return isLoop(t.r) ? r.long : h;
   const generic = !h || h === r.long || /^(north|south|east|west)bound$|^(inbound|outbound)$|^route\s*\d+$/i.test(h);
   if (!generic) return 'to ' + h;
   const n = t.dir !== undefined ? dirName(t.r, t.dir) : null;
@@ -143,7 +143,7 @@ export function nthWords(ri, x) {
   return `Bus ${x.n} of ${x.of}` + (code ? ' · ' + code : '');
 }
 /** A route's bus as Connect's dispatch writes it: 'G2', 'B1', '12(1)', '16(2)'; '' for a route called by a name. The
- *  Center's board puts it after the route, small (the user, 2026-12-03: 'GREEN • G2'). */
+ *  Center's board puts it after the route, small, as 'bus G2' (hub.js busTag). */
 export const busCode = (ri, n) => { const k = familyKey(ri); return named(ri) ? '' : /^\d+$/.test(k) ? `${k}(${n})` : k + n; };
 /** A week's warning of the days without buses (data.js daysOff): 'No buses on Thanksgiving Day, Thu 26 Nov',
  *  on a stop's page, a route's and the Center's. The user: 'it would be nice to answer the holiday question in

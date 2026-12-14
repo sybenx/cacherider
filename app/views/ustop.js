@@ -8,7 +8,8 @@ import { U, board, liveRow, chips, notice, isStale, hasData, noBuses, lastSeen, 
 import { spotKey, atPath } from '../geo.js';
 
 export function render({ id }, clockNow) {
-  if (!U) return { html: html`<div class="empty"><h2>Shuttle data isn't loaded</h2></div>`, title: 'Shuttle' };
+  // Its stops and loops didn't come (usu.js loadUSU; main.js waits for them before this page): a reload asks again.
+  if (!U) return { html: html`<div class="backbar"><a class="btn btn-ghost" href="#/">${icon('back', 22)}Stops</a></div><div class="empty"><h2>The campus shuttle didn't load</h2><p>Check your connection, then reload.</p><button class="btn btn-primary" type="button" onclick="location.reload()">Reload</button></div>`, title: 'Shuttle' };
   const si = U.stopById[id];
   if (si === undefined) return { html: html`<div class="backbar"><a class="btn btn-ghost" href="#/">${icon('back', 22)}Stops</a></div><div class="empty"><h2>No such stop</h2></div>`, title: 'Shuttle' };
   const s = U.stops[si];
@@ -30,10 +31,10 @@ export function render({ id }, clockNow) {
   const rows = board(si);
   if (hasData() && noBuses() && !isStale()) {
     parts.push(html`<div class="blueprint nobus"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-      <span class="eyebrow">${dayName(clockNow.ymd)}</span><span class="title">No shuttles on the road</span><span class="sub">${hoursWords()} This page fills in by itself when a bus reports in.</span></div>`);
+      <span class="eyebrow">${dayName(clockNow.ymd)}</span><span class="title">No shuttles on the road</span><span class="sub">${hoursWords()}</span></div>`);
   } else {
-    if (!hasData() && live.error) parts.push(html`<div class="callout">${icon('info', 20)}<div><b>Can't reach the live feed</b><div class="sub">USU's shuttle positions aren't answering. Nothing is wrong with the shuttles themselves; try again in a minute.</div></div></div>`);
-    else if (isStale()) parts.push(html`<div class="callout">${icon('info', 20)}<div><b>Live feed hasn't updated in ${Math.round((Date.now() - live.at) / 60000)} min</b><div class="sub">Showing where buses were at ${lastSeen()}. Minutes are hidden until it's back.</div></div></div>`);
+    if (!hasData() && live.error) parts.push(html`<div class="callout">${icon('info', 20)}<div><b>Can't see where the shuttles are right now</b><div class="sub">They may still be running. Try again in a minute.</div></div></div>`);
+    else if (isStale()) parts.push(html`<div class="callout">${icon('info', 20)}<div><b>No word from the shuttles in ${Math.round((Date.now() - live.at) / 60000)} min</b><div class="sub">This is where they were at ${lastSeen()}.</div></div></div>`);
     else parts.push(notice());
     if (hasData()) parts.push(html`<div class="list">${rows.map(r => liveRow(r))}</div>`, offNote(s.routes));
     else if (!live.error) parts.push(html`<div class="list">${rows.map(r => html`<div class="row urow"><span class="uchip" style="min-width:36px;height:36px;font-size:1.0625rem;background:${U.routes[r.ri].color};color:${U.routes[r.ri].text}">${U.routes[r.ri].short}</span><div class="mid"><span class="name">${U.routes[r.ri].name}</span><span class="sub">Finding the bus…</span></div><span></span></div>`)}</div>`);
