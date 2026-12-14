@@ -2,9 +2,9 @@
 // leaves your stop. A saved stop takes the hero; without one, the nearest
 // stop; without location, the Transit Center pulse, with both systems and one
 // ask for location beneath it. Search lives on its own page.
-import { D, stopNo, nextAt, nextPulse, pulseGroup, nextServiceDay, timesOn, newTimetable, recent, saved, setSaved, search, nearest, stop, distance, systemAlerts, quietWords, stopAlerts, closedRoutes, tripStops, routeOrder, liftHex } from '../data.js';
-import { relative, fmtDay, metres, clock, clockText, dayName, now, minsTo, isDue } from '../time.js';
-import { routeName, routeNames, html, icon, badge, badges, time, sched, corners, stopRow, side, esc, headsign, liveMark, liveWord, when, wasLine, loopArrival, minsOut, lastTag, fillLater, moved, detourNotice, lively, schedOf, heardName, routeList, routeHref } from '../ui.js';
+import { D, stopNo, nextAt, nextPulse, pulseGroup, nextServiceDay, timesOn, newTimetable, recent, saved, setSaved, search, nearest, stop, distance, systemAlerts, quietWords, stopAlerts, closedRoutes, tripStops, routeOrder, liftHex, holidayOn, offDayWords, agencyRuns, firstFromHub } from '../data.js';
+import { relative, fmtDay, dayFrom, dayDiff, metres, clock, clockText, dayName, now, minsTo, isDue, isGone } from '../time.js';
+import { routeName, routeNames, oneEach, html, icon, badge, badges, time, sched, corners, stopRow, side, esc, headsign, liveMark, liveWord, when, wasLine, loopArrival, minsOut, lastTag, fillLater, moved, detourNotice, lively, schedOf, heardName, routeList, routeHref } from '../ui.js';
 import { stopsAway } from '../rt.js';
 import { lightInks } from '../ink.js';
 import { pumpkinRoute } from './pumpkin.js';
@@ -58,6 +58,7 @@ function landing(clockNow, app) {
   // (views/test.js) waits till it's answered: one ask at a time.
   const addAsk = installTop();
   if (!addAsk) parts.push(testLine());
+  parts.push(offDayNotice(clockNow));   // a day without buses: the first thing to know, over any notice
   // One with a link out (a survey, a page of details) is the link, all of it: More says where a tap goes.
   for (const a of systemAlerts(clockNow.ymd)) {
     const inner = html`${icon('info', 20)}<div><b>${a.title}</b><div class="sub">${a.text}${a.url ? html` <span class="more-link">More</span>` : ''}</div></div>`;
@@ -76,10 +77,6 @@ function landing(clockNow, app) {
   if (atHub) parts.push(hubHero(clockNow));
   else if (heroU !== undefined) parts.push(shuttleHeroBlock(heroU, heroWhy, clockNow));
   else if (stopHero) parts.push(stopHeroBlock(heroSi, heroWhy, clockNow));
-  // Nothing saved yet: what saving a stop does, in the Save button's word, under the stop they're looking at. Gone once
-  // one is saved (a saved stop is on this page wherever the rider is: the big one away from the rest, else under it).
-  const saveHint = html`<p class="land-hint">${icon('star', 15)}<span>Tap <b>Save</b> on a stop's page to keep it here, wherever you are.</span></p>`;
-  if (!sv.length && stopHero && !atHub) parts.push(saveHint);
   // Trips saved on the directions page: their ways now, each from the end the rider is at, under the big one (go.js).
   // Nothing at all without one.
   const trips = tripCards(clockNow, geo);
@@ -112,13 +109,11 @@ function landing(clockNow, app) {
   parts.push(html`<div class="ask${first ? '' : ' land-where'}">
     <form class="search" id="search" role="search"><input class="input" type="search" placeholder="${first ? 'Street, place or route' : 'Where to?'}" autocomplete="off" aria-label="Search stops, places and routes"><span class="lead">${icon('search', 22)}</span></form>
     ${first ? html`<button class="btn btn-primary btn-lg blueprint" id="near-ask" type="button">${corners()}${icon('near', 20)}Show the stops near me</button>
-      <a class="btn btn-secondary btn-lg" href="#/map/me">${icon('pin', 20)}Pick a spot on the map</a>
-      <span class="ask-note">Location stays on this device, used only to sort stops.</span>` : whereFrom(geo)}</div>`);
+      <a class="btn btn-secondary btn-lg" href="#/map/me">${icon('pin', 20)}Pick a spot on the map</a>` : whereFrom(geo)}</div>`);
   parts.push(homeLine(geo, trips), hubLine(clockNow), shuttleLine(clockNow), isWide() ? '' : routesLine());   // wide, the chips below are the routes
   // And what the app does, shown rather than said: the stops with the most buses today (by the timetable's departures,
   // not by riders: there's no count of those, so not 'popular' or 'busiest'), with their next buses.
   // A newcomer may find their own there; either way the page isn't half empty on a first visit.
-  if (first && !sv.length) parts.push(saveHint);   // location off, nothing saved: a saved stop is the big one, the rider's way in
   if (first) { const busy = busiest(clockNow); if (busy.length) parts.push(html`<div class="land-eye"><span>Most buses today</span></div><div class="list">${busy.map(i => stopRow(i, nextAt(i, 1, clockNow)[0], clockNow))}</div>`); }
   if (isWide()) parts.push(chips(clockNow));   // beside the map, every route a tap away: the page has the room, and the map lights it
   const nt = newTimetable(clockNow);
@@ -149,6 +144,27 @@ function yoursNotice(yours, clockNow) {
     if (lines.length === 3) break;
   }
   return lines.length ? html`<div class="callout alert land-alert mine">${icon('ban', 20)}<div class="mine-list">${lines}</div></div>`.s : '';
+}
+
+/** A day Connect doesn't run (a Sunday, a holiday), at the top of the page: why, and when the buses are back, by the
+ *  first to leave the Transit Center that day (firstFromHub, the time the map's own line gives). Home said nothing of it:
+ *  its times were tomorrow's, a small word beside each. After a holiday the day by its name, as that day's card at a
+ *  stop has it ('Back Saturday'). Not beside Connect's own notice that it's closed that day. */
+function offDayNotice(clockNow) {
+  const ymd = clockNow.ymd;
+  if (agencyRuns(ymd) || saidClosed(ymd)) return '';
+  const back = nextServiceDay(clockNow), first = back && firstFromHub(back), away = back ? dayDiff(ymd, back) : 0;
+  const day = away === 1 && !holidayOn(ymd) ? 'tomorrow' : away < 7 ? back && dayName(back) : fmtDay(back, true);
+  const when = back ? ` Buses are back ${day}${first ? ` at ${clockText(first.min)}` : ''}.` : '';
+  return html`<div class="callout alert land-alert offday">${icon('moon', 20)}<div><b>No buses today</b><div class="sub">${offDayWords(ymd)}${when}</div></div></div>`;
+}
+/** Whether one of Connect's own notices up today says it's closed on the day: it names the day, by its date or its
+ *  holiday's name, and says closed or no buses. One only naming the date (a survey's last day) doesn't. */
+function saidClosed(ymd) {
+  const plain = s => s.replace(/’/g, "'"), name = plain(holidayOn(ymd)), [, date, month] = fmtDay(ymd).split(' ');
+  const names = new RegExp(`${name ? name + '|' : ''}\\b${month}[a-z]*\\.? ${date}(?!\\d)|\\b0?${+ymd.slice(4, 6)}/0?${date}(?!\\d)`, 'i');
+  return systemAlerts(ymd).some(a => { const t = plain(a.title + ' ' + a.text);
+    return (a.names === ymd || names.test(t)) && /\bclos(ed|ure|ing)\b|\bno (bus|buses|service)\b|(\bnot|n't) (run|be running|operat)/i.test(t); });
 }
 
 /** A route named in words (a season's, the Pumpkin Walk), beside its badge on the grid's whole row: when it runs, from
@@ -247,7 +263,9 @@ function stopHeroBlock(si, why, clockNow) {
   // Escaped like every other place it's shown: the feed's headsign, its route's description or a place's name from
   // OpenStreetMap, none of them markup (a name with a tag in it was put on the page as one).
   const dest = String(headsign(first)), long = routeName(first.r, false);   // 'Route 16', either half
-  const thenRow = then.length ? html`<div class="then"><span class="eyebrow muted">Then</span>${then.map(t => html`<span class="t t-26">${when(t, 26)}${t.day !== first.day ? html`<small class="day">${t.day === 1 ? 'tomorrow' : dayName(t.ymd, true)}</small>` : ''}</span>`)}</div>` : '';
+  // Whose bus it is, its badge before the time, as the shuttle's has its chip: at a stop of several routes the one after
+  // is often another's, and the time alone read as the big one's route again.
+  const thenRow = then.length ? html`<div class="then"><span class="eyebrow muted">Then</span>${then.map(t => html`<span class="t t-26">${badge(t.r, 24)} ${when(t, 26)}${t.day !== first.day ? html`<small class="day">${t.day === 1 ? 'tomorrow' : dayName(t.ymd, true)}</small>` : ''}</span>`)}</div>` : '';
   const top = html`<span class="stopname">${s.name}</span>${big}
     <div class="who">${badge(first.r, 44)}<div class="mid"><span class="dest">${dest}</span>${dayWord || dest !== long ? html`<span class="sub">${[dayWord, dest !== long ? long : ''].filter(Boolean).join(' · ')}</span>` : ''}${lastTag(first)}</div>${sideVal}</div>`;
   // Its bus on the way, under the route it's on: a link of its own to the route's line, so the stop's link stops above it.
@@ -337,14 +355,19 @@ function homeLine(geo, trips) {
   return html`<a class="land-hub land-home" href="#/go/${spotKey(h.lat, h.lon, 'Home')}">${icon('house', 18)}<span class="col"><span>Take me home</span>${h.label ? html`<span class="sub">${h.label}</span>` : ''}</span>${icon('fwd', 18)}</a>`;
 }
 /** The Transit Center as a line: when the next group leaves and how soon, its tab a tap away. It was a framed card
- *  with a 42 px time, between the rider's stop and the stops beside it. */
+ *  with a 42 px time, between the rider's stop and the stops beside it. Where that group is its day's first (tonight for
+ *  tomorrow, a Sunday, before dawn), the buses that leave ahead of it are the answer instead: it said 'Routes 11, 12 and
+ *  15 leave at 5:30 AM · tomorrow', and the 12 and 15 leave at 5:00. */
 function hubLine(clockNow) {
-  const p = nextPulse(1, clockNow)[0];
-  if (!p) return '';
+  const g = nextPulse(1, clockNow)[0];
+  if (!g) return '';
+  const opens = nextPulse(1, { ...clockNow, ymd: g.ymd, min: 0 })[0].min === g.min;
+  const early = opens ? firstFromHub(g.ymd, min => min < g.min && !isGone({ min, day: g.day }, clockNow)) : null;
+  const p = early ? { ...g, min: early.min } : g;
   const soon = p.day === 0 ? relative(p, clockNow) : p.day === 1 ? 'tomorrow' : dayName(p.ymd);
   // A small group at the day's ends by its routes, as the board says it: 'Routes 1, 5, 7 and 8 leave at 6:30 PM'.
-  const group = pulseGroup(p), who = group.length && group.length * 2 < (D.hub.pulseRoutes || []).length ? routeNames(group) : (D.hub.pulseName || 'All routes').replace(/\s+leave$/, '');
-  return html`<a class="land-hub" href="#/hub">${icon('hub', 18)}<span class="col"><span>${D.hub.name}</span><span class="sub">${who} leave at <b>${clockText(p.min)}</b> · ${soon}</span></span>${icon('fwd', 18)}</a>`;
+  const group = early ? early.ris : pulseGroup(p), who = early ? routeNames(group).replace(/^t/, 'T') : group.length && group.length * 2 < (D.hub.pulseRoutes || []).length ? routeNames(group) : (D.hub.pulseName || 'All routes').replace(/\s+leave$/, '');
+  return html`<a class="land-hub" href="#/hub">${icon('hub', 18)}<span class="col"><span>${D.hub.name}</span><span class="sub">${who} ${early && oneEach(group).length === 1 ? 'leaves' : 'leave'} at <b>${clockText(p.min)}</b> · ${soon}</span></span>${icon('fwd', 18)}</a>`;
 }
 
 /** Every route as a line under the shuttle's: their colours, and the list a tap away. On a phone the routes were only
@@ -354,12 +377,15 @@ function routesLine() {
   return html`<a class="land-hub land-usu" href="#/routes"><span class="udots" aria-hidden="true">${dots}</span><span class="col"><span>Routes</span><span class="sub">Stops and times for every route</span></span>${icon('fwd', 18)}</a>`;
 }
 /** The Aggie Shuttle as a line under the Center's, so a rider knows it's here too: its loops' colours, and whether
- *  it's running. To the map, on campus with its loops drawn. */
+ *  it's running. To the map, on campus with its loops drawn. Its hours are by the day of the week, and nothing says
+ *  whether it keeps Connect's holidays: on a weekday Connect doesn't run (Christmas Day, 'running until 10 PM'), what it
+ *  is and no more. */
 function shuttleLine(clockNow) {
   if (!U || !U.routes.some(r => r.stops.length)) return '';
   const dots = U.routes.filter(r => r.stops.length).map(r => html`<i style="background:${esc(r.color)}"></i>`);
   const n = live.buses.length && !isStale() && !offHours() ? live.buses.length : 0;   // out of hours, a bus reporting may be parked
-  const w = [n ? `${n} ${n === 1 ? 'bus' : 'buses'} out` : '', shuttleWords(clockNow)].filter(Boolean).join(' · ');
+  const holiday = !agencyRuns(clockNow.ymd) && dayFrom(clockNow.ymd).dow % 6 !== 0;
+  const w = holiday ? '' : [n ? `${n} ${n === 1 ? 'bus' : 'buses'} out` : '', shuttleWords(clockNow)].filter(Boolean).join(' · ');
   return html`<a class="land-hub land-usu" href="#/map/usu"><span class="udots" aria-hidden="true">${dots}</span><span class="col"><span>Aggie Shuttle</span><span class="sub">${w || 'USU’s campus loops'}</span></span>${icon('fwd', 18)}</a>`;
 }
 

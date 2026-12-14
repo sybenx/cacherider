@@ -848,6 +848,7 @@ a.land-alert.linked .more-link { text-decoration: underline; font-weight: 600; }
 .hero .who .side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .hero .then { display: flex; align-items: baseline; gap: 18px; padding-top: 14px; border-top: 1px solid var(--cr-line); }
 .hero .then .eyebrow.muted { color: var(--cr-muted); }
+.hero .then .badge, .hero .then .uchip { vertical-align: 4px; }   /* at the middle of the time's figures: on their line it hung onto the rule under the card */
 .hero .then .day, .land-row .day { font-family: var(--font-body); font-size: 0.7188rem; color: var(--cr-muted); margin-left: 4px; }
 .hero .loops { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 14px; border-top: 1px solid var(--cr-line); }
 .hero .loops .loop { display: flex; align-items: center; gap: 8px; }
@@ -890,10 +891,6 @@ a.land-alert.linked .more-link { text-decoration: underline; font-weight: 600; }
 .triprow .tr-legs .badge + .tr-last, .triprow .tr-legs .chip + .tr-last { margin-left: 6px; }
 .triprow .tr-last b { color: var(--color-text); font-weight: 600; }
 .triprow .end .rel { white-space: nowrap; }
-/* nothing saved yet: what Save does, a line under the big stop (home.js) */
-.land-hint { display: flex; align-items: flex-start; gap: 8px; margin: 14px 28px 6px 16px; font-size: 0.8125rem; line-height: 1.4; color: var(--cr-muted); text-wrap: pretty; }
-.land-hint svg { flex: none; margin-top: 1px; color: var(--color-accent-700); }
-.land-hint b { color: var(--color-text); font-weight: 600; }
 /* beneath: the pulse as one line, then the rows */
 .land-eye { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; min-height: 28px; font-family: var(--font-heading); font-size: var(--sec-size); font-weight: 600; letter-spacing: var(--sec-track); text-transform: uppercase; color: var(--cr-muted); border-top: 1px solid var(--cr-line); }   /* a section head: the display face, its capitals kept */
 .routes { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 6px; padding: 2px 16px 14px; }
