@@ -142,7 +142,18 @@ export const walkMins = (lat1, lon1, lat2, lon2, d = distance(lat1, lon1, lat2, 
  *  edge, where the grid ends, like ground closed off. The grid's reds are worked out once; each trip's image takes from
  *  them the few cells by its walks. */
 const SLOPE = 0.06, SLOPE_FULL = 0.2, NEAR = 600, NEAR_FULL = 300;
-export const steepKnown = () => !!E;
+/** Whether that image has red to see: steep ground within 450 m (half faded) of one of these [lon, lat]s, a trip's walks'
+ *  ends. The directions say what the red is only then. */
+export function steepBy(points) {
+  if (!E) return false;
+  const { rows, cols } = E, red = steepCells(), by = 450, pr = Math.ceil(by / (E.dlat * KY)), pc = Math.ceil(by / (E.dlon * KX));
+  return points.some(([lon, lat]) => {
+    const x = (lon - E.lon0) / E.dlon - 0.5, y = (E.lat0 - lat) / E.dlat - 0.5;
+    for (let r = Math.max(0, Math.floor(y) - pr); r <= Math.min(rows - 1, Math.ceil(y) + pr); r++) for (let c = Math.max(0, Math.floor(x) - pc); c <= Math.min(cols - 1, Math.ceil(x) + pc); c++)
+      if (red[r * cols + c] && Math.hypot((c - x) * E.dlon * KX, (r - y) * E.dlat * KY) <= by) return true;
+    return false;
+  });
+}
 let steepRed;   // each cell's strength of red, the whole grid
 function steepCells() {
   if (steepRed) return steepRed;

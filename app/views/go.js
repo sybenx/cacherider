@@ -6,7 +6,7 @@ import { clockText, clock, relative, metres, fmtDay, dayName, now, dayFrom, isGo
 import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo } from '../ui.js';
 import { journeys } from '../plan.js';
 import { walkHref } from '../pointer.js';
-import { spotOf, spotKey, atPath, walkMins, CORNERS, steepKnown, townState, whereabouts as roughly } from '../geo.js';
+import { spotOf, spotKey, atPath, walkMins, CORNERS, steepBy, townState, whereabouts as roughly } from '../geo.js';
 import { townsReady, loadTowns, townAt } from '../towns.js';
 import { shareButton, siteLink } from '../share.js';
 import { myPlaces, placeAt, placeStar, sharedAs } from '../places.js';
@@ -230,6 +230,12 @@ export function render({ to, from, at, plan, t }, clockNow) {
   const J = pickPlan(found.plans, plan, e, c, fixed ? t : null);
   return { html: sheet(J, parts, c, !!fixed, also), mount, title: 'Directions', keepScroll: true, journey: J };
 }
+/** Both ends of each walk of the way drawn, [lon, lat], as the map draws them (map.js drawJourney). */
+const footEnds = J => J.plan.legs.flatMap((l, k, all) => {
+  if (l.kind !== 'walk') return [];
+  const at = x => typeof x === 'string' ? U.stops[+x.slice(1)] : stop(x);
+  return [k === 0 ? J.from : at(l.from), k === all.length - 1 ? J.to : at(l.to)].map(p => [p.lon, p.lat]);
+});
 /** The sheet: the head and the trip's settings; the way picked, summed up (leave, arrive, how long, the change) and
  *  then told step by step as a timeline; the same way later as a strip of times; and the other ways as rows, one a
  *  route, in the order asked for. At the foot, with a walk in the way drawn: its minutes are a reckoning from the
@@ -248,7 +254,7 @@ function sheet(J, head, clockNow, fixed = false, also = '') {
   const rows = groups.size ? html`<div class="jrows" role="list">${[...groups.values()].map(g => planRow(g[0][0], J.hrefs[g[0][1]], g.slice(1), clockNow, fixed))}</div>` : '';
   return html`<div class="gohead">${head}${day}${also}${summary(P, J, clockNow, fixed)}${walkAll(J, P, clockNow)}</div>
     <div class="journeysheet legs">${timeline(P, J)}${later}${sortRow}${rows}</div>
-    ${P.legs.some(l => l.kind === 'walk' && l.mins >= 1) ? html`<div class="fine">Walking times are rough.${steepKnown() ? ' Red on the map is steep ground.' : ''}</div>` : ''}`.s;
+    ${P.legs.some(l => l.kind === 'walk' && l.mins >= 1) ? html`<div class="fine">Walking times are rough.${steepBy(footEnds(J)) ? ' Red on the map is steep ground.' : ''}</div>` : ''}`.s;
 }
 /** A way's shape, for grouping: its rides, each by route and where it's boarded. The same shape at another time is the
  *  same way, later. */
