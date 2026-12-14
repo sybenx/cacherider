@@ -360,7 +360,13 @@ export function routeDay(ri0, clockNow, today = true) {
   const nowY = today && nowMin >= top0 && nowMin <= bot ? y(nowMin) : null;
   let axis = '';
   for (let m = top0; m <= bot; m += 60) if (!inBreak(m)) axis += `<span class="ds-hr" style="top:${y(m)}px">${clockShort(m)}</span><i class="rd-gl" style="top:${y(m)}px"></i>`;
-  for (const [a, z] of breaks) axis += `<span class="rd-brk" style="top:${y(a) + RGAP / 2 - 10}px"><b>No bus ${clockShort(a)} to ${clockShort(z)}</b></span>`;
+  // Said from the last run's end to the next one's start: the break's own ends stand ten minutes clear of both, and
+  // the 16's, said by them, had no bus till 4:24 when the next starts at 4:34.
+  const ends = bs.flatMap(b => b.runs);
+  for (const [a, z] of breaks) {
+    const from = Math.max(...ends.filter(x => x.b < a).map(x => x.b)), to = Math.min(...ends.filter(x => x.a >= z).map(x => x.a));
+    if (isFinite(from) && isFinite(to)) axis += `<span class="rd-brk" style="top:${y(a) + RGAP / 2 - 10}px"><b>No bus ${clockShort(from)} to ${clockShort(to)}</b></span>`;
+  }
   // The time now at the left, but no now line across a loop's day (Aaron, 25 Nov: 'literally just remove that red
   // line', the time kept); the Center's All day and every other route's day keep the line.
   if (nowY !== null) axis += `<span class="ds-hr ds-nowt" style="top:${nowY}px">${clockShort(nowMin)}</span>${isLoopR(ri0) ? '' : `<i class="rd-nl" style="top:${nowY}px"></i>`}`;

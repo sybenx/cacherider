@@ -437,6 +437,9 @@ test('a route\'s day: its buses down the day at 6 px a minute, its timed stops b
   expect(runs.some(r => /16/.test(r))).toBe(true);
   const brk = await d16.locator('.rd-brk').allTextContents();
   expect(brk.every(t => !/AM to 4:\d\d PM/.test(t))).toBe(true);   // never the morning to 4:30: noon to 2 is the commuter's
+  // Till the minute the next run starts, as that run's own head has it (it said ten minutes before).
+  const text = (await d16.innerText()).replace(/\s+/g, ' ');
+  for (const t of brk) { const to = t.replace(/^.* to /, ''); expect(text.split(to).length, t).toBeGreaterThan(2); }
 });
 
 test('a route\'s day marks the towns its bus is in, each named, the Center\'s town never', async ({ page }) => {
