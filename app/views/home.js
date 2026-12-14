@@ -120,7 +120,7 @@ function landing(clockNow, app) {
   if (nt) parts.push(html`<div class="notice">${icon('calendar', 16)}<span>New timetable starts <b>${fmtDay(nt)}</b></span></div>`);
   parts.push(detourNotice(clockNow));
   if (sv.length) parts.push(installCard());   // off a phone, the offer waits until a rider has saved a stop: proof it's their app
-  parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}. Times come from ${D.agency.brand}'s published schedule, refreshed nightly. <a href="#/about">Settings &amp; about</a></div>`);
+  parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}. <a href="#/about">Settings &amp; about</a></div>`);
   const mine = yoursNotice(yours, clockNow);
   if (mine) parts.splice(yoursAt, 0, mine);
   return { html: html`<div class="land">${html.raw(parts.join(''))}</div>`.s, mount, title: '' };
@@ -415,7 +415,7 @@ function searchPage(q, clockNow, app, pick = null) {
   if (app && app.geo) parts.push(nearestSection(app.geo, clockNow));
   const rec = recent();
   if (rec.length) parts.push(html`<div class="section">${icon('history', 16)}Recent on this device</div><div class="list">${rec.map(id => stopRow(D.stopById[id], nextAt(D.stopById[id], 1, clockNow)[0], clockNow))}</div>`);
-  parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}. Times come from ${D.agency.brand}'s published schedule, refreshed nightly. <a href="#/about">Settings &amp; about</a></div>`);
+  parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}. <a href="#/about">Settings &amp; about</a></div>`);
   return { html: parts.join(''), mount, title: 'Search' };
 }
 

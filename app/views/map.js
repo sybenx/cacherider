@@ -3220,11 +3220,12 @@ function notice(clockNow) {
   }
   // One line over the map, the rest a tap away; closed, it stays closed the rest of the day on this phone. A holiday's
   // name is in the rest: on the line, 'No service today · Thanksgiving Day · resumes F…' lost when on a phone.
+  // The time is the Center's first bus: over a stop's page it read as the stop's, which says its own (5:00 and 6:14).
   let shut = null;
   try { shut = localStorage.getItem('cr-notice-shut'); } catch { /* storage refused: it shows */ }
   if (shut === clockNow.ymd) { n.innerHTML = ''; return; }
   const open = n.dataset.open === clockNow.ymd;
-  n.innerHTML = html`<div class="callout notice-min${open ? ' open' : ''}">${icon('moon', 18)}<button type="button" class="nm-text" aria-expanded="${open ? 'true' : 'false'}"><b>No service today</b>${resume ? html`<span> · resumes ${dayName(resume, true)}${isFinite(t0) ? ' ' + clockText(t0) : ''}</span>` : ''}${open ? html`<span class="sub">${holidayOn(clockNow.ymd) ? offDayWords(clockNow.ymd) + ' ' : ''}${resume ? `Buses resume ${fmtDay(resume)}.` : ''}${first}</span>` : ''}</button><button type="button" class="nm-x" aria-label="Hide for today">${icon('close', 18)}</button></div>`;
+  n.innerHTML = html`<div class="callout notice-min${open ? ' open' : ''}">${icon('moon', 18)}<button type="button" class="nm-text" aria-expanded="${open ? 'true' : 'false'}"><b>No service today</b>${resume ? html`<span> · resumes ${dayName(resume, true)}${isFinite(t0) && !location.hash.includes('/stop/') ? ' ' + clockText(t0) : ''}</span>` : ''}${open ? html`<span class="sub">${holidayOn(clockNow.ymd) ? offDayWords(clockNow.ymd) + ' ' : ''}${resume ? `Buses resume ${fmtDay(resume)}.` : ''}${first}</span>` : ''}</button><button type="button" class="nm-x" aria-label="Hide for today">${icon('close', 18)}</button></div>`;
   n.querySelector('.nm-text').onclick = () => { n.dataset.open = open ? '' : clockNow.ymd; notice(clockNow); };
   n.querySelector('.nm-x').onclick = () => { try { localStorage.setItem('cr-notice-shut', clockNow.ymd); } catch { /* storage refused: hidden till the page reloads */ } n.innerHTML = ''; };
 }

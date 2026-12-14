@@ -394,10 +394,10 @@ export function askLocation(onDone) {
   const sheet = document.createElement('div');
   sheet.innerHTML = html`<div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true">
     <div class="grip"></div>
-    <div class="title">${icon(blocked ? 'ban' : 'near', 26)}<h2>${blocked ? 'Location is blocked' : 'Sort stops by distance?'}</h2></div>
+    <div class="title">${icon(blocked ? 'ban' : 'near', 26)}<h2>${blocked ? 'Location is blocked' : 'Use your location?'}</h2></div>
     ${blocked
-      ? html`<p>${howToAllow()}</p><p class="sub">Search and browsing by route work without it.</p>`
-      : html`<p>Your browser will ask to share your location, to list the nearest stops first.</p><p class="sub">Search and browsing by route work without it.</p>`}
+      ? html`<p>${howToAllow()}</p>`
+      : html`<p>It finds the stops near you. Your browser will ask first.</p>`}
     <button class="btn btn-primary btn-lg blueprint" data-act="go"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>${blocked ? 'Try again' : 'Use my location'}</button>
     <button class="btn btn-secondary btn-lg" data-act="pick">Pick a spot on the map</button>
     <button class="btn btn-secondary btn-lg" data-act="no">Not now</button>
