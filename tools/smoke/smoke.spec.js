@@ -616,7 +616,7 @@ test('a route\'s page never says to stay on a bus that goes out of service for h
   await expect(page.getByText(/Stay on bus 9003/)).toHaveCount(0);
 });
 
-test('home: the big stop\'s bus on its way as a line, here at its stop, gone with the feed; the Save hint till a stop is saved', PHONE, async ({ page }) => {
+test('home: the big stop\'s bus on its way as a line, here at its stop, gone with the feed; its star once it\'s saved', PHONE, async ({ page }) => {
   // The relay's answer made up, as the timetable has a trip run: the clock half a minute into the minute before its
   // second call, its bus between its first two stops, and the rider at its fifth. Its line: the bus, its next stop, the
   // two between folded, the rider's at the foot. Then the bus at its next stop (that ring filled, a stop fewer), the
@@ -624,7 +624,6 @@ test('home: the big stop\'s bus on its way as a line, here at its stop, gone wit
   let feed = null;
   await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => feed ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(feed) }) : r.abort());
   await open(page);
-  await expect(page.locator('.land-hint').filter({ visible: true })).toContainText('Tap Save on a stop\'s page to keep it here');   // a first visit, nothing saved
   const pick = await onBusDay(page, () => page.evaluate(async () => {
     const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now(), loops = d.D.hub.loops || [], seen = new Set();
     for (const [si, s] of d.D.stops.entries()) for (const row of d.timesOn(si, c.ymd)) {
@@ -663,7 +662,6 @@ test('home: the big stop\'s bus on its way as a line, here at its stop, gone wit
   await expect(line.locator('.rs-foldsum')).toHaveText('2 stops');
   await expect(line.locator('.croute.here')).toContainText(pick.name);
   await expect(line).toHaveAttribute('href', new RegExp('^#/map/route/' + encodeURIComponent(pick.short) + '/\\d+/' + pick.stop + '$'));
-  await expect(page.locator('.land-hint').filter({ visible: true })).toBeVisible();   // nothing saved: under the big stop
   // At its next stop: that stop's ring is its dot, and that stop's done
   feed = feedOf(pick.st[1][2], pick.st[1][3]);
   await expect(line.locator('.busrow.at')).toHaveText('Bus 9001 · 3 stops away', { timeout: 15_000 });
@@ -679,10 +677,9 @@ test('home: the big stop\'s bus on its way as a line, here at its stop, gone wit
   await go(page, '#/');
   await expect(page.locator('.hero').filter({ visible: true })).toBeVisible();
   await expect(page.locator('.homeline')).toHaveCount(0, { timeout: 15_000 });
-  // Saved: the hint goes
+  // Saved: the star on it
   await page.evaluate(id => { localStorage.setItem('cr-saved', JSON.stringify([id])); window.dispatchEvent(new HashChangeEvent('hashchange')); }, pick.stop);
   await expect(page.locator('.hero .savedmark').filter({ visible: true })).toBeVisible();
-  await expect(page.locator('.land-hint')).toHaveCount(0);
 });
 
 test('home: trips saved on the directions page, under the big stop: the one from the end you\'re at whole, the rest a row each; tomorrow\'s after the last bus; three at most; one saved before kept', PHONE, async ({ page }) => {
@@ -2933,6 +2930,178 @@ test('Christmas Day: its card at a stop and at the Center, back at the timetable
     await expect(page.locator('.holcard')).toHaveCount(0);
     expect((await deco(page)).season).toBe(season);
   }
+});
+
+// Home on the days and hours its first answer isn't today's (a cold read, 14 Dec 2026), staged by the clock on the real
+// timetable: what the top says, and the Center's line.
+/** Home at an hour ('04:30') of a day ('20261220'), the clock staged and the app opened again on it. */
+async function homeAt(page, ymd, hm) {
+  await page.clock.setFixedTime(new Date(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8), +hm.slice(0, 2), +hm.slice(3), 0));
+  await page.reload();
+  await expect(page.locator('a.land-hub[href="#/hub"]').filter({ visible: true })).toBeVisible();
+}
+/** No notices but these: the relay's and the file's. */
+async function notices(page, list) {
+  const body = () => JSON.stringify({ alerts: list() });
+  await page.route(/^https:\/\/live\.cacherider\.com\/alerts/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: body() }));
+  await page.route(/\/data\/alerts\.json/, r => r.fulfill({ contentType: 'application/json', body: body() }));
+}
+/** The first bus out of the Center on a day as the map's notice finds it (every bay's departures), and its routes. */
+const firstOut = (page, ymd) => page.evaluate(async ymd => {
+  const d = await import('/app/data.js'), t = await import('/app/time.js'), u = await import('/app/ui.js');
+  const deps = d.D.stops.flatMap((s, si) => s.hub ? d.timesOn(si, ymd) : []), min = Math.min(...deps.map(x => x.min));
+  const ris = [...new Set(deps.filter(x => x.min === min).map(x => x.r))];
+  return { time: t.clockText(min), who: u.routeNames(ris).replace(/^t/, 'T') + (u.oneEach(ris).length > 1 ? ' leave at ' : ' leaves at '), day: t.dayName(ymd) };
+}, ymd);
+
+test('home on a day without buses: why at the top and when they\'re back, the Center\'s line the first bus out; not beside Connect\'s own notice', PHONE, async ({ page }) => {
+  let list = [];
+  await notices(page, () => list);
+  await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => r.abort());
+  await open(page);
+  const pick = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    const out = {};
+    for (let k = 0; k < 380; k++) {
+      const x = t.dayFrom(c.ymd, k), next = t.dayFrom(c.ymd, k + 1).ymd;
+      if (d.agencyRuns(x.ymd)) continue;
+      if (!out.sunday && x.dow === 0 && !d.holidayOn(x.ymd) && d.agencyRuns(next)) out.sunday = { ymd: x.ymd, back: next };
+      if (!out.xmas && d.holidayOn(x.ymd) === 'Christmas Day') out.xmas = { ymd: x.ymd, weekday: x.dow % 6 !== 0, back: d.nextServiceDay({ ymd: x.ymd, min: 720 }) };
+    }
+    return out;
+  });
+  const box = page.locator('.land .offday').filter({ visible: true }), center = page.locator('a.land-hub[href="#/hub"] .sub').filter({ visible: true });
+  if (pick.sunday) {
+    const first = await firstOut(page, pick.sunday.back);
+    await homeAt(page, pick.sunday.ymd, '12:00');
+    await expect(box).toHaveCount(1);
+    await expect(box.locator('b')).toHaveText('No buses today');
+    await expect(box.locator('.sub')).toHaveText(`Connect doesn't run on Sundays. Buses are back tomorrow at ${first.time}.`);
+    await expect(center).toHaveText(`${first.who}${first.time} · tomorrow`);
+  }
+  if (!pick.xmas) return;
+  const first = await firstOut(page, pick.xmas.back);
+  await homeAt(page, pick.xmas.ymd, '12:00');
+  await expect(box.locator('.sub')).toHaveText(`Connect doesn't run on Christmas Day. Buses are back ${first.day} at ${first.time}.`);
+  await expect(center).toContainText(first.who + first.time);
+  // The shuttle's hours go by the day of the week, and nothing says whether it keeps the holiday
+  if (pick.xmas.weekday) await expect(page.locator('a[href="#/map/usu"] .sub')).toHaveText('USU’s campus loops');
+  // Connect's own notice of the day says it; one only dated that day doesn't
+  const day = new Date(+pick.xmas.ymd.slice(0, 4), 11, 25).getTime() / 1000;
+  const notice = (title, text) => [{ id: 'x1', title, text, url: '', start: day - 86400, end: day + 86399 - 60, routeIds: [], routes: [], stops: [], global: true }];
+  list = notice('Rider survey', 'Tell us how we are doing by 12/25.');
+  await homeAt(page, pick.xmas.ymd, '12:00');
+  await expect(page.locator('.land-alert').filter({ hasText: 'Rider survey' })).toBeVisible();
+  await expect(box).toHaveCount(1);
+  list = notice('Connect Transit Closed Christmas Day', 'Connect Transit will be closed on Christmas Day.');
+  await homeAt(page, pick.xmas.ymd, '12:00');
+  await expect(page.locator('.land-alert').filter({ hasText: 'Closed Christmas Day' })).toBeVisible();
+  await expect(box).toHaveCount(0);
+});
+
+test('home: the Center\'s line has the day\'s first bus out at night and before dawn, the next group by day', PHONE, async ({ page }) => {
+  await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => r.abort());
+  await open(page);
+  // a weekday, and the one after it, neither a holiday nor a day that ends early
+  const pick = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now(), ok = x => x.dow % 6 !== 0 && d.agencyRuns(x.ymd) && !(d.D.short || {})[x.ymd];
+    for (let k = 1; k < 30; k++) { const x = t.dayFrom(c.ymd, k), y = t.dayFrom(c.ymd, k + 1); if (ok(x) && ok(y)) return { ymd: x.ymd, next: y.ymd }; }
+    return null;
+  });
+  test.skip(!pick, 'no two plain weekdays running in a row in a month');
+  const center = page.locator('a.land-hub[href="#/hub"] .sub').filter({ visible: true });
+  const tomorrow = await firstOut(page, pick.next), today = await firstOut(page, pick.ymd);
+  await homeAt(page, pick.ymd, '23:40');
+  await expect(center).toHaveText(`${tomorrow.who}${tomorrow.time} · tomorrow`);
+  await homeAt(page, pick.ymd, '04:30');
+  await expect(center).toContainText(`${today.who}${today.time} · in `);
+  await homeAt(page, pick.ymd, '14:10');
+  const group = await page.evaluate(async () => { const d = await import('/app/data.js'), t = await import('/app/time.js'); return t.clockText(d.nextPulse(1)[0].min); });
+  await expect(center).toContainText(` leave at ${group} · in `);
+  await expect(page.locator('.offday')).toHaveCount(0);
+});
+
+test('a new timetable is announced, never a day that ends early; at a stop only where its times change', PHONE, async ({ page }) => {
+  // Christmas Eve's early close is a service of its own, one day long: home said 'New timetable starts Thu 24 Dec' of
+  // it. Then a real one staged, the weekday's calendar ending and another starting the Monday after that day: five
+  // minutes later all day, then the same times (Christmas Day, empty, and the Eve, short, no change of timetable).
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
+  let stage = null;
+  await page.route(/\/data\/cvtd\.json/, async r => {
+    const res = await r.fetch(), j = await res.json();
+    if (stage) {
+      const sv = j.services.find(s => s.days[0] && !j.routes.some(x => x.op && x.op.service === s.id)), id = sv.id + 'new';
+      j.services.push({ ...sv, id, start: stage.start }); sv.end = stage.before;
+      for (const per of Object.values(j.times)) if (per[sv.id]) per[id] = per[sv.id].map(x => [x[0] + stage.later, ...x.slice(1)]);
+      for (const [d, s, type] of j.exceptions.slice()) if (s === sv.id && d >= stage.start) j.exceptions.push([d, id, type]);
+    }
+    await r.fulfill({ response: res, json: j });
+  });
+  await open(page);
+  const pick = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    const eve = Object.keys(d.D.short || {}).sort().find(y => y > c.ymd);
+    if (!eve) return null;
+    let k = 1; while (t.dayFrom(eve, k).dow !== 1) k++;
+    let b = 9; while (!d.agencyRuns(t.dayFrom(eve, -b).ymd)) b++;
+    const on = t.dayFrom(eve, -b).ymd, start = t.dayFrom(eve, k).ymd, si = d.D.stops.findIndex((s, i) => !s.hub && d.timesOn(i, on).length > 10);
+    return { on, start, before: t.dayFrom(eve, k - 1).ymd, says: t.fmtDay(start), stop: d.D.stops[si].id };
+  });
+  test.skip(!pick, 'the timetable has no short day ahead');
+  const note = page.locator('.notice').filter({ hasText: 'New timetable', visible: true });
+  const atStop = async () => { await go(page, '#/stop/' + pick.stop); await expect(page.locator('.stop-page').filter({ visible: true }).first()).toBeVisible(); };
+  await homeAt(page, pick.on, '12:00');
+  await expect(note).toHaveCount(0);
+  await atStop();
+  await expect(note).toHaveCount(0);
+  for (const later of [5, 0]) {
+    stage = { start: pick.start, before: pick.before, later };
+    await go(page, '#/');
+    await homeAt(page, pick.on, '12:00');
+    await expect(note).toHaveText('New timetable starts ' + pick.says);
+    await atStop();
+    await expect(note).toHaveCount(later ? 1 : 0);
+  }
+});
+
+test('home: the bus after the big stop\'s next has its route\'s badge, and fits a 360 px phone with a moved time', PHONE, async ({ page }) => {
+  // A stop whose next two buses, at ten or eleven in the morning (the widest times), are two routes', the feed with
+  // both four minutes late: the second's badge, its timetable's time crossed out and the new one, on one line.
+  let feed = null;
+  await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => feed ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(feed) }) : r.abort());
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page);
+  const pick = await onBusDay(page, () => page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now(), loops = d.D.hub.loops || [];
+    for (const [si, s] of d.D.stops.entries()) {
+      if (s.hub || s.out) continue;
+      const rows = d.timesOn(si, c.ymd);
+      for (let i = 1; i < rows.length - 1; i++) {
+        const [a, b] = [rows[i], rows[i + 1]];
+        if (a.min < 615 || b.min > 705 || a.r === b.r || a.trip === b.trip || b.min - a.min < 5 || a.min - rows[i - 1].min < 15 || [a, b].some(x => loops.includes(x.r) || d.opOf(x.r) || x.prov)) continue;
+        const run = x => { const st = d.tripStops(x.trip), k = st.findIndex(y => y[1] === si); return k < 2 ? null : { id: d.D.trips[x.trip], at: [d.D.stops[st[0][1]].lat, d.D.stops[st[0][1]].lon], st: st.map(([m, y]) => [m, d.D.stops[y].id]) }; };
+        const runs = [run(a), run(b)];
+        if (runs.some(x => !x)) continue;
+        return { stop: s.id, runs, r: String(b.r), was: t.clock(b.min).h, is: t.clock(b.min + 4).h, min: a.min - 12, at: Date.now() + ((a.min - 12 - c.min) * 60 + 30 - c.sec) * 1000 };
+      }
+    }
+    return null;
+  }));
+  test.skip(!pick, 'no stop with two routes\' buses one after the other mid-morning this week');
+  await page.clock.setFixedTime(new Date(pick.at));
+  const T = Math.floor(pick.at / 1000), base = T - 30 - pick.min * 60;
+  feed = { t: T, trips: Object.fromEntries(pick.runs.map((x, i) => [x.id, { v: '910' + i, ts: T, s: x.st.map(([m, sid], n) => [sid, n + 1, base + (m + 4) * 60, 240]) }])), buses: [] };
+  await page.evaluate(id => localStorage.setItem('cr-saved', JSON.stringify([id])), pick.stop);
+  await page.reload();
+  const then = page.locator('.hero .then').filter({ visible: true });
+  await expect(then.locator('.badge')).toHaveAttribute('data-r', pick.r);
+  await expect(then.locator('.was')).toHaveText(pick.was, { timeout: 20_000 });
+  await expect(then).toContainText(pick.is);
+  const box = await then.boundingBox(), hero = await page.locator('.hero').filter({ visible: true }).boundingBox(), last = await then.locator(':scope > .t').boundingBox();
+  expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  expect(last.height).toBeLessThan(40);   // one line
+  expect(hero.x + hero.width).toBeLessThanOrEqual(360);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
 test('a route drawn as a line: its key stops, a fold kept open through a redraw, every stop', PHONE, async ({ page }) => {

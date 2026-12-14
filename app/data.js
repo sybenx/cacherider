@@ -954,11 +954,13 @@ export function today(si, clockNow = now()) {
   return { all, left, last: all.length ? all[all.length - 1] : null, systemRuns: agencyRuns(clockNow.ymd) };
 }
 
-/** The first day on or after today when any service starts: the "new timetable" banner. */
+/** The next day a new timetable starts, within 45 days: the "new timetable" notice. A service of one day alone (its
+ *  start its end: Christmas Eve's early close, tools/reduce.py short_days) is that day's, not a timetable to come: home
+ *  said 'New timetable starts Thu 24 Dec' of it for weeks. */
 export function newTimetable(clockNow = now()) {
   let best = null;
   for (const s of D.services) {
-    if (s.start > clockNow.ymd && dayDiff(clockNow.ymd, s.start) <= 45 && (!best || s.start < best)) best = s.start;
+    if (s.start !== s.end && s.start > clockNow.ymd && dayDiff(clockNow.ymd, s.start) <= 45 && (!best || s.start < best)) best = s.start;
   }
   return best;
 }
@@ -973,10 +975,13 @@ export function timesChange(si, start) {
   const first = D.services.reduce((m, s) => !m || s.start < m ? s.start : m, null);
   // The agency's routes only: another operator's (opOf) keeps its own calendar, its holidays no new timetable.
   const key = ymd => timesOn(si, ymd).filter(t => !t.prov && !opOf(t.r)).map(t => t.min + ':' + t.r).join(',');
+  // Nor a holiday or a day that ends early, either side, but that weekday a week further off: a timetable starting the
+  // week after Christmas, the same times at this stop, differed from Christmas Day's none and Christmas Eve's few.
+  const usual = (ymd, step) => { while (holidayOn(ymd) || (D.short && D.short[ymd])) ymd = dayFrom(ymd, step).ymd; return ymd; };
   for (let k = 0; k < 7; k++) {
-    const was = dayFrom(start, k - 7).ymd;
+    const was = usual(dayFrom(start, k - 7).ymd, -7), is = usual(dayFrom(start, k).ymd, 7);
     if (first && was < first) continue;
-    if (key(dayFrom(start, k).ymd) !== key(was)) return true;
+    if (key(is) !== key(was)) return true;
   }
   return false;
 }
@@ -1036,6 +1041,15 @@ export function pulseGroup(p) {
   const ours = new Set(D.hub.pulseRoutes || []), out = new Set();
   for (const b of D.hub.bays) for (const t of timesOn(b.stop, p.ymd)) if (t.min === p.min && ours.has(t.r) && b.routes.includes(t.r)) out.add(t.r);
   return [...out];
+}
+
+/** The first of the agency's buses to leave the Center on a day, alone or together: { min, ris }, its minute and the
+ *  routes leaving then; null with none. `on(min)`: only the minutes it allows (those still to come). */
+export function firstFromHub(ymd, on = () => true) {
+  const rows = D.hub.bays.flatMap(b => timesOn(b.stop, ymd).filter(t => b.routes.includes(t.r) && !opOf(t.r) && on(t.min)));
+  if (!rows.length) return null;
+  const min = Math.min(...rows.map(t => t.min));
+  return { min, ris: [...new Set(rows.filter(t => t.min === min).map(t => t.r))] };
 }
 
 /** The hub's pulse: next departures where the numbered routes leave together. */
