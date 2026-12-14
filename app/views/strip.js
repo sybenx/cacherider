@@ -137,7 +137,7 @@ function nowDot(b, live, nowMin, y, lx, on, past, r, ringless = false) {
   // amber outline, 5 or more late red. As tall as the dot is wide, a route's day's larger.
   const ph = r * 2 + 4, pw = r * 4 + 2, kind = dl === null ? '' : dl < 0 ? 'early' : dl >= 5 ? 'late' : 'behind';
   const mark = dl !== null
-    ? `<rect x="${X - pw / 2}" y="${ly - ph / 2}" width="${pw}" height="${ph}" rx="${ph / 2}" class="ds-pill ${kind}"/><text x="${X}" y="${ly + r * 0.6}" text-anchor="middle" class="ds-pillt ${kind}" style="font-size:${r + 5}px">${dl > 0 ? '−' : '+'}${Math.abs(dl)}</text>`
+    ? `<rect x="${X - pw / 2}" y="${ly - ph / 2}" width="${pw}" height="${ph}" rx="${ph / 2}" class="ds-pill ${kind}"/><text x="${X}" y="${ly + r * 0.6}" text-anchor="middle" class="ds-pillt ${kind}" style="font-size:${r + 5}px">${Math.abs(dl)}</text>`
     : dot(ly, ' live');
   const red = `<a href="#/map/bus/${encodeURIComponent(bus.id)}" class="ds-busl" aria-label="${say}"><title>${say}</title>${mark}</a>`;
   // The pill over the stroke and the ring: where it's 5 minutes off or more, the stroke out from its edge and a smaller
@@ -299,8 +299,9 @@ export const dayRow = (days, pick, href) => {
   const words = off.map(name).reduce((a, w, i, all) => !i ? w : a + (i === all.length - 1 ? ' or ' : ', ') + w, '');
   return html`<nav class="seg ds-days" aria-label="Day">${btn.map(d => html`<a href="${href(d)}"${html.raw(d === pick ? ' aria-current="page"' : '')}>${d.label}</a>`)}</nav>${off.length ? html`<p class="ds-offdays">No buses ${words}</p>` : ''}`;
 };
-// A bus off its timetable as its pill, early and late, as its dots say it.
-const keyLine = (today, rings = true) => `<p class="ds-key">${today ? '<span class="ds-k"><i class="live"></i>Live</span>' + (rings ? '<span class="ds-k"><i></i>Scheduled</span>' : '') + ('<span class="ds-k"><b class="ds-kp early">+2</b>early</span><span class="ds-k"><b class="ds-kp behind">−3</b><b class="ds-kp late">−7</b>late</span>') + '<span aria-hidden="true">·</span>' : ''}<span>Tap a run for its stops.</span></p>`;
+// A bus off its timetable as its pill, early and late, as its dots say it. No + or −: read cold, '+2' was two minutes late
+// and '−3' three early, the wrong way round. The colour says which, the key what the colour means.
+const keyLine = (today, rings = true) => `<p class="ds-key">${today ? '<span class="ds-k"><i class="live"></i>Live</span>' + (rings ? '<span class="ds-k"><i></i>Scheduled</span>' : '') + ('<span class="ds-k"><b class="ds-kp early">2</b>min early</span><span class="ds-k"><b class="ds-kp behind">3</b><b class="ds-kp late">7</b>min late</span>') + '<span aria-hidden="true">·</span>' : ''}<span>Tap a run for its stops.</span></p>`;
 
 // ---- A route's day: its buses down the day at 6 px a minute, the user's own scale ('i want route 1 to show 3 runs
 // in a view'), the same on every route so a run's length never lies; the route page's second view. The road's plan:

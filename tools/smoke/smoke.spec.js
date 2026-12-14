@@ -330,7 +330,7 @@ test('the Transit Center\'s day: every bus a column, opened at now, a run a tap 
   await expect(head).toHaveAttribute('href', /^#\/map\/route\/[^/?]+\?day=1&on=sat$/);   // that route's day, on the day picked
   // The key: today's two dots and the early and late pills, once.
   await expect(page.locator('.ds-key .ds-k').filter({ visible: true })).toHaveCount(4);
-  await expect(page.locator('.ds-key .ds-kp').filter({ visible: true })).toHaveText(['+2', '−3', '−7']);
+  await expect(page.locator('.ds-key .ds-kp').filter({ visible: true })).toHaveText(['2', '3', '7']);
   await expect(page.locator('.ds-key').filter({ visible: true })).toContainText('Tap a run for its stops.');
   await page.locator('.tcl-views a', { hasText: 'Board' }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/#\/hub$/);
@@ -366,7 +366,7 @@ test('a bus off its timetable: the day view\'s red dot where it is and an empty 
   await expect(foot).toHaveAttribute('href', '#/map/bus/c%3A9005');
   await expect(foot).toHaveText('9005');
   await expect(day.locator('.ds-pill.late')).toHaveCount(1);
-  await expect(day.locator('.ds-pillt')).toHaveText(['−6']);
+  await expect(day.locator('.ds-pillt')).toHaveText(['6']);
   await expect(day.locator('.ds-off')).toHaveCount(1);
   const ys = await day.locator('.ds-off').evaluate(l => { const p = l.parentNode.querySelector('.ds-pill'), c = l.parentNode.querySelector('.ds-bus:not(.live)'); return { live: +p.getAttribute('y') + +p.getAttribute('height') / 2, ring: +c.getAttribute('cy') }; });
   expect(ys.ring - ys.live).toBeGreaterThan(20);   // 6 min at 6 px a minute, less any gap squeezed between
@@ -376,7 +376,7 @@ test('a bus off its timetable: the day view\'s red dot where it is and an empty 
   await go(page, '#/hub?day=1');
   const cday = page.locator('.daystrip:not(.routeday)').filter({ visible: true });
   await expect(cday.locator('.ds-pill.late')).toHaveCount(1);
-  await expect(cday.locator('.ds-pillt')).toHaveText(['−6']);
+  await expect(cday.locator('.ds-pillt')).toHaveText(['6']);
   await expect(cday.locator('.ds-off')).toHaveCount(1);
   const vn = cday.locator('.ds-foot .ds-vn');
   await expect(vn).toHaveText(['9005']);
@@ -388,11 +388,11 @@ test('a bus off its timetable: the day view\'s red dot where it is and an empty 
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
   await go(page, '#/hub?day=1');
-  await expect(page.locator('.daystrip:not(.routeday) .ds-pillt.early').filter({ visible: true })).toHaveText(['+4']);
+  await expect(page.locator('.daystrip:not(.routeday) .ds-pillt.early').filter({ visible: true })).toHaveText(['4']);
   // The loop's own day draws no now line across it, its time at the left kept (Aaron, 25 Nov); its bus still there.
   await go(page, '#/map/route/B?day=1');
   const bday = page.locator('.routeday').filter({ visible: true });
-  await expect(bday.locator('.ds-pillt.early')).toHaveText(['+4']);
+  await expect(bday.locator('.ds-pillt.early')).toHaveText(['4']);
   await expect(bday.locator('.rd-nl')).toHaveCount(0);
   await expect(bday.locator('.ds-nowt')).toHaveCount(1);
   // Nor its Scheduled rings, the stroke to one, or 'Scheduled' in its key: the bus's pill alone.
