@@ -123,7 +123,7 @@ function startPicker(to, e, key, hubBay, clockNow) {
     <button type="button" class="sp-main blueprint" id="go-near">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b></span></button>
     ${hubBay && !(d && d.hub) ? html`<a class="sp-row" href="#/go/${to}/${hubBay}">${icon('hub', 22)}<span class="col"><b>${D.hub.name}</b><span class="sub">${hubPreview || 'Every route starts here'}</span></span></a>` : ''}
     <a class="sp-row" href="#/map/from/${to}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>
-    ${saved.length || lately.length ? html`<div class="sp-sec">Saved and recent</div>${saved.map(p => html`<a class="sp-row" href="#/go/${to}/${atPath(p)}">${icon('star', 22)}<span class="col"><b>${spotName(p)}</b></span></a>`)}${lately.map(si => html`<a class="sp-row" href="#/go/${to}/${stop(si).id}">${icon('history', 22)}<span class="col"><b>${stop(si).hub ? D.hub.name : stopTitle(si)}</b>${stop(si).town && stop(si).town !== 'Logan' ? html`<span class="sub">${stop(si).town}</span>` : ''}</span></a>`)}` : ''}</div>`;
+    ${saved.length || lately.length ? html`<div class="sp-sec">Saved and recent</div>${saved.map(p => html`<a class="sp-row" href="#/go/${to}/${atPath(p)}">${icon('star', 22)}<span class="col"><b>${spotName(p)}</b></span></a>`)}${lately.map(si => html`<a class="sp-row" href="#/go/${to}/${stop(si).id}">${icon('history', 22)}<span class="col"><b>${stop(si).hub ? D.hub.name : stopTitle(si)}</b></span></a>`)}` : ''}</div>`;
 }
 
 /** What a shared link to these directions opens: the address as it is, but the way picked only from a start picked
