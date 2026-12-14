@@ -2087,9 +2087,18 @@ test('a closed stop tapped on a phone: its closure in the card as it opens, not 
 
 test('a stop\'s card on a phone, as the Center\'s board: rests at its next bus, folds to its head, and goes', PHONE, async ({ page }) => {
   await open(page);
-  // The next bus as the card opens, at noon on a service day, the stop across the road and all: its time was under the
-  // tabs at seven stops of eight. Its two buttons come right after it, and the map keeps half.
-  await inBusHours(page);
+  // The next bus as the card opens, at noon on a weekday, the stop across the road and all: its time was under the tabs at
+  // seven stops of eight. Its two buttons come right after it, and the map keeps half. A weekday with no holiday in its
+  // week ahead: two notices ahead of the bus (a Saturday's, and the holiday's) are more than half a short phone holds.
+  const noon = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    for (let k = 0; k < 40; k++) { const x = t.dayFrom(c.ymd, k); if (x.dow % 6 !== 0 && d.agencyRuns(x.ymd) && !d.daysOff(x.ymd, 7).length) return [+x.ymd.slice(0, 4), +x.ymd.slice(4, 6) - 1, +x.ymd.slice(6)]; }
+    return null;
+  });
+  expect(noon, 'a plain weekday in the timetable').not.toBeNull();
+  await page.clock.setFixedTime(new Date(...noon, 12, 3));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
   const id = await page.evaluate(async () => { const d = await import('/app/data.js'); return d.D.stops.find(s => !s.hub && s.routes.length && !s.out && s.twin && !d.D.stops[s.twin[0]].out).id; });
   const card = page.locator('#mapcard'), size = page.viewportSize();
   for (const height of [740, 839]) {
