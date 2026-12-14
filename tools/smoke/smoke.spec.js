@@ -1,6 +1,6 @@
 // Every flow in the app, one test a flow, at a phone's size and a desktop's, or at the one size where the two draw it
 // the same (PHONE, WIDE; playwright.config.js). Each checks that its screens come up and that nothing on the way said
-// 'Something went wrong' or threw. The timetable is the real feed's, whatever the day; a check that needs a bus out or a
+// 'This page didn't load' or threw. The timetable is the real feed's, whatever the day; a check that needs a bus out or a
 // notice up stages one (the relay's answer made up), so it runs whatever the hour.
 // Run: npm test (here), or tools/hooks/pre-push before every push. On this machine only, never on GitHub.
 const { test: base, expect } = require('@playwright/test');
@@ -27,7 +27,7 @@ const test = base.extend({
     await page.route(/^https:\/\/live\.cacherider\.com\/detours/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ t: 0, detours: [] }) }));
     await use(page);
     expect(errs, 'errors on the page').toEqual([]);
-    await expect(page.getByText('Something went wrong')).toHaveCount(0);
+    await expect(page.getByText("This page didn't load")).toHaveCount(0);
   },
 });
 
@@ -743,7 +743,7 @@ test('home: trips saved on the directions page, under the big stop: the one from
   await expect(way).toHaveAttribute('href', '#/go/7543017/7569115');
   await expect(card.locator('.tripback')).toHaveAttribute('href', '#/go/7569115/7543017');
   await expect(rows).toHaveCount(1);
-  await expect(rows.locator('.name')).toHaveText('To 2041 North 1200 East');
+  await expect(rows.locator('.name')).toHaveText('To 2041 North 1200 East, N Logan');   // its town, where that isn't Logan
   await expect(rows).toContainText('from 430 East Center St');
   await expect(rows.locator('.end .t')).toHaveText(/^\d+:\d\d(AM|PM)$/);
   await expect(rows.locator('.end .rel')).toHaveText(/^(Leave in \d+ min|Leave in a minute|Leaving now|Leave in \d+ h \d+ min)$/);   // a time to leave, not a bus's
@@ -756,7 +756,7 @@ test('home: trips saved on the directions page, under the big stop: the one from
   await go(page, '#/');
   await expect(way.locator('.tw-to')).toHaveText('To 1011 East 700 North');
   await expect(way.locator('.tw-from')).toHaveText('from 430 East Center St');
-  await expect(rows.locator('.name')).toHaveText('To 2041 North 1200 East');
+  await expect(rows.locator('.name')).toHaveText('To 2041 North 1200 East, N Logan');
   // Location off: as they were saved
   await be(null, four);
   await expect(way.locator('.tw-to')).toHaveText('To 430 East Center St');
@@ -790,7 +790,7 @@ test('home: trips saved on the directions page, under the big stop: the one from
   await save.click();
   await expect(save).toHaveText('Save trip');
   await go(page, '#/');
-  await expect(way.locator('.tw-to')).toHaveText('To 2041 North 1200 East');
+  await expect(way.locator('.tw-to')).toHaveText('To 2041 North 1200 East, N Logan');
   await expect(rows).toHaveCount(1);
   await expect(rows.locator('.name')).toHaveText('To 45 West 1200 South');
 });
@@ -1079,7 +1079,7 @@ test('search: a route, every route, a street, a place, an address, and one with 
   await expect(page.locator('#side a.busfound')).toHaveCount(0);
 });
 
-test('the Center\'s board names a route\'s buses (G2), and a tap on the name or the group\'s bar lights them on the map', async ({ page }, info) => {
+test('the Center\'s board names a route\'s buses (bus G2), and a tap on the name or the group\'s bar lights them on the map', async ({ page }, info) => {
   // A loop's departure in the next hour from a block of two or more, its bus staged out on that very run: the row says
   // which bus, a tap on the name lights it (the rest dim) and the board stays; a tap on the bar lights the group's; a
   // tap on the map puts them back.
@@ -1103,7 +1103,7 @@ test('the Center\'s board names a route\'s buses (G2), and a tap on the name or 
   await go(page, '#/hub');
   await mapReady(page);
   const chip = page.locator('.tcl-bus.lights[data-buses="c:9111"]').filter({ visible: true }).first();
-  await expect(chip).toContainText(p.name, { timeout: 20_000 });
+  await expect(chip).toContainText('bus ' + p.name, { timeout: 20_000 });
   const bus = page.locator('.maplibregl-marker.bus[title*="bus 9111"]');
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
@@ -3915,6 +3915,47 @@ test('directions arriving by a time: the shuttle among the ways, said as the shu
   await expect(page.locator('a.walkall').filter({ visible: true }).first()).toContainText(/\d+ min · [\d.,]+ (ft|mi|m|km)\b/);
 });
 
+test('directions name the town where it isn\'t Logan, once: a stop\'s, a place\'s, an address that has its own, Home as it is', async ({ page }) => {
+  // '387 North 800 East' is a street in Logan too, and the phone's card had no word of Hyrum.
+  await open(page);
+  await page.evaluate(() => localStorage.setItem('cr-places', JSON.stringify([{ id: '41.6450,-111.8500', name: 'Home', lat: 41.645, lon: -111.85, label: '100 North 300 West, Hyrum' }])));
+  const head = page.locator('.head h1').filter({ visible: true }).first(), ends = page.locator('.pair .pr-v > span').filter({ visible: true });
+  const from = '/at/41.74520,-111.83450/Old%20Main';
+  await go(page, '#/go/7548552' + from);
+  await expect(head).toHaveText('To 387 North 800 East, Hyrum');
+  expect(await head.evaluate(h => h.scrollWidth <= h.clientWidth), 'the town not cut off').toBe(true);
+  await expect(ends).toHaveText(['Old Main', '387 North 800 East, Hyrum']);
+  for (const [at, says] of [
+    ['@41.64500,-111.83000:The%20Store', 'To The Store, Hyrum'],
+    ['@41.64500,-111.83000:Hyrum%20Library', 'To Hyrum Library'],
+    ['@41.64500,-111.83000:100%20North%20800%20East%2C%20Hyrum', 'To 100 North 800 East, Hyrum'],
+    ['@41.64500,-111.85000:Home', 'To Home'],
+    ['@41.74180,-111.80900:Old%20Main', 'To Old Main'],
+  ]) { await go(page, '#/go/' + at + '/7543017'); await expect(head).toHaveText(says); }
+});
+
+test('a page that breaks, and bus times that don\'t come, say so in plain words with a way out', PHONE, async ({ page }) => {
+  // The timetable refused: what happened, a try again that works once it's back.
+  let down = true;
+  await page.route(/\/data\/cvtd\.json/, r => down ? r.abort() : r.continue());
+  await page.goto('/');
+  await expect(page.locator('#side h2')).toHaveText("The bus times didn't load");
+  await expect(page.locator('#side')).not.toContainText(/fetch|JSON|undefined/i);
+  down = false;
+  await page.locator('#retry').click();
+  await expect(page.locator('#tabs a').first()).toBeVisible();
+  // A page that throws: Reload, and home. (Settings alone broken under it, as long as it's the address.)
+  await page.evaluate(async () => { const { D } = await import('/app/data.js'), was = D.agency; Object.defineProperty(D, 'agency', { get() { if (location.hash === '#/about') throw new Error('broken for the test'); return was; } }); });
+  await go(page, '#/about');
+  await expect(page.locator('#side h2')).toHaveText("This page didn't load");
+  await expect(page.locator('#side')).not.toContainText('broken for the test');
+  await expect(page.locator('#side').getByRole('button', { name: 'Reload' })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to the home page' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.locator('#side a[href="#/hub"]').first()).toBeVisible();   // home's Transit Center line
+  page.errs.length = 0;   // the ones it was made to log
+});
+
 test('walks by the one rule, the same before and after the paths load; steep ground red on the directions map only', PHONE, async ({ page }) => {
   // The user: 'map routing. we should do it the stupid way, lots of options, fast and stupid', and 'show where there are
   // steep areas somehow. a red overlay on land showing on particularly steep slopes that's only visible in routing view'.
@@ -4534,6 +4575,12 @@ test('settings and about: the clock to 24-hour and the distances to kilometres, 
   // Institute) say it the new way; then back.
   await open(page, '#/about');
   await expect(page.getByText(/Send feedback/)).toBeVisible();
+  await expect(page.locator('#side')).not.toContainText(/GTFS|relay|Cloudflare|tiles|APK|Protomaps|\bfeed\b/);   // a rider's page
+  // The fold for phones without Google, opened, stays open when the page is drawn again.
+  await page.locator('#side details summary').click();
+  await page.evaluate(() => import('/app/main.js').then(m => m.render(true)));
+  await page.locator('button[data-clock="24"]').click(); await page.locator('button[data-clock="12"]').click();
+  await expect(page.locator('#side details')).toHaveAttribute('open', '');
   const set = async sel => { await go(page, '#/about'); const b = page.locator(sel); await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'true'); };
   // (read till it says so: a stop's next buses are put in once its page is up)
   const said = (hash, sel) => async () => { await go(page, hash); const el = page.locator(sel).filter({ visible: true }).first(); await expect(el).toBeVisible(); return el.innerText(); };

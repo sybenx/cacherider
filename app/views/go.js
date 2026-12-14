@@ -6,18 +6,35 @@ import { clockText, clock, relative, metres, fmtDay, dayName, now, dayFrom, isGo
 import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo } from '../ui.js';
 import { journeys } from '../plan.js';
 import { walkHref } from '../pointer.js';
-import { spotOf, spotKey, atPath, walkMins, CORNERS, steepKnown, whereabouts as roughly } from '../geo.js';
+import { spotOf, spotKey, atPath, walkMins, CORNERS, steepKnown, townState, whereabouts as roughly } from '../geo.js';
+import { townsReady, loadTowns, townAt } from '../towns.js';
 import { shareButton, siteLink } from '../share.js';
-import { myPlaces, placeStar, sharedAs } from '../places.js';
+import { myPlaces, placeAt, placeStar, sharedAs } from '../places.js';
 import { U, planNet, planNetBy, chip, shuttleAlso, hours, offHours, lapSecs } from '../usu.js';
 import { nearMe, app } from '../main.js';
 
+let townsAsked = false;   // once, however many names are waiting on them; again after a miss
+/** A spot by name, its town after it where that isn't the Center's own (a stop's is ui.js stopTitle): 'Lee's
+ *  Marketplace, Smithfield'. Not where the name has the town in it already (an address found by the search, '387 North
+ *  800 East, Hyrum'; 'Hyrum Library'), nor a place the rider named (Home), nor where they are. The town's by its limits
+ *  (towns.js), fetched the first time a spot needs them, the page drawn again when they're in. */
+function spotName({ lat, lon, label }) {
+  if (!label) return 'the spot you picked';
+  const mine = placeAt(lat, lon);
+  if (label === 'where you are' || /\d.*, \D+$/.test(label) || (mine && mine.name === label && mine.label !== label)) return label;
+  if (!townsReady()) {
+    if (!townsAsked) { townsAsked = true; loadTowns().then(ok => { townsAsked = ok; if (ok) window.dispatchEvent(new Event('cr-towns')); }); }
+    return label;
+  }
+  const town = townAt(lon, lat);
+  return !town || town === D.hub.town || label.includes(town) ? label : label + ', ' + town + townState(town);
+}
 /** Where to and where from, from the address: the stop or spot, its name, and the origin (null till one's chosen). */
 function ends({ to, from, at }) {
   // Where to: a stop by its id, or a spot (picked on the map, or a place found) by its key.
   const spot = spotOf(to), dest = spot || stopIndex(to);
   if (dest === undefined) return { dest };
-  const d = spot || stop(dest), name = spot ? spot.label || 'the spot you picked' : d.hub ? D.hub.name : d.name;
+  const d = spot || stop(dest), name = spot ? spotName(spot) : d.hub ? D.hub.name : stopTitle(dest);
   const fromSi = from ? stopIndex(from) : undefined, geo = app.geo;
   // Where from: a spot picked on the map or found as a place or address, the stop named, else where the phone is.
   const origin = at ? { lat: at.lat, lon: at.lon } : fromSi !== undefined ? { si: fromSi } : geo ? { lat: geo.lat, lon: geo.lon } : null;
@@ -27,15 +44,14 @@ function ends({ to, from, at }) {
 /** Directions from a spot, where to not chosen yet (#/go/-/at/…): the same page as directions to one, the other way
  *  round. Where to: where the rider is, a spot on the map, a stop, place or address, the Transit Center. */
 function fromOnly(at) {
-  const name = at.label || 'the spot you picked', path = atPath(at), key = spotKey(at.lat, at.lon, at.label);
+  const name = spotName(at), path = atPath(at), key = spotKey(at.lat, at.lon, at.label);
   const hubBay = D.hub.bays[0] ? stop(D.hub.bays[0].stop).id : null;
   const parts = [html`<div class="backbar"><a class="btn btn-ghost" href="#/map/${path}" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Back</a></div>`];
   parts.push(html`<div class="head tight"><span class="eyebrow">Directions by bus</span><h1>From ${name}</h1></div>`);
   parts.push(html`<div class="ask"><button class="btn btn-primary btn-lg blueprint" id="go-home" type="button" data-from="${path}">${corners()}${icon('near', 20)}To where I am</button>
     <a class="btn btn-secondary btn-lg btn-block" href="#/map/to/${key}">${icon('map', 20)}To a spot on the map</a>
     <a class="btn btn-secondary btn-lg btn-block" href="#/search?from=${encodeURIComponent(key)}">To a stop, place or address</a>
-    ${hubBay ? html`<a class="btn btn-secondary btn-lg btn-block" href="#/go/${hubBay}/${path}">To the ${D.hub.name}</a>` : ''}
-    <span class="ask-note">Location stays on this device. It picks the stops you could get off at, a walk from where you are.</span></div>`);
+    ${hubBay ? html`<a class="btn btn-secondary btn-lg btn-block" href="#/go/${hubBay}/${path}">To the ${D.hub.name}</a>` : ''}</div>`);
   return { html: parts.join(''), mount, title: 'Directions' };
 }
 
@@ -53,7 +69,7 @@ function tripSave(to, from) {
   return html`<button type="button" class="tripsave" id="trip-save" data-to="${to}" data-from="${from}" aria-pressed="${on ? 'true' : 'false'}">${icon('star', 18, 1.5, on ? 'currentColor' : 'none')}<span>${on ? 'Saved trip · on your home page' : 'Save trip'}</span>${was ? html`<small>${was}</small>` : ''}</button>`;
 }
 /** Where from, by name: a spot's label, a stop's (the Center as itself), or where the phone is. */
-const fromNameOf = ({ at, fromSi }) => at ? (at.label || 'the spot you picked') : fromSi !== undefined ? (stop(fromSi).hub ? D.hub.name : stopTitle(fromSi)) : 'Where you are';
+const fromNameOf = ({ at, fromSi }) => at ? spotName(at) : fromSi !== undefined ? (stop(fromSi).hub ? D.hub.name : stopTitle(fromSi)) : 'Where you are';
 /** The page's head: Back, where to; and the trip's two ends as a labelled pair, From and To, with a swap between
  *  them. From, tapped, opens the start picker under the pair (once there's a start; without one the picker is the page). */
 function headOf(to, e, at, t, clockNow = now()) {
@@ -65,7 +81,9 @@ function headOf(to, e, at, t, clockNow = now()) {
   const fromName = fromNameOf(e);
   const parts = [html`<div class="backbar"><a class="btn btn-ghost" href="${back}" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Back</a>${spot ? placeStar({ lat: d.lat, lon: d.lon, label: d.label || name }, true) : ''}${shareButton(shareOf(name, chosen ? fromName : null, t))}</div>`];
   const hubBay = D.hub.bays[0] ? stop(D.hub.bays[0].stop).id : null;
-  parts.push(html`<div class="head tight"><span class="eyebrow">Directions by bus</span><h1>To ${name}</h1>${!spot && d.town && d.town !== 'Logan' && !d.hub ? html`<div class="muted">${d.town}</div>` : ''}</div>`);
+  // The town in the name itself (stopTitle): on a line of its own under it, a phone's card, which is one line, hid it,
+  // and '387 North 800 East' is a street in Logan too.
+  parts.push(html`<div class="head tight"><span class="eyebrow">Directions by bus</span><h1>To ${name}</h1></div>`);
   // The other way round: from where this goes to, to where it starts (where you are, as the spot the phone has).
   const toKey = at ? spotKey(at.lat, at.lon, at.label) : fromSi !== undefined ? stop(fromSi).id : geo ? spotKey(geo.lat, geo.lon, 'where you are') : null;
   const fromPath = spot ? atPath({ lat: d.lat, lon: d.lon, label: d.label || name }) : d.id;
@@ -102,11 +120,10 @@ function startPicker(to, e, key, hubBay, clockNow) {
   const lately = recent().filter(id => !(d && d.id === id)).map(id => stopIndex(id)).filter(si => si !== undefined && si !== dest && !stop(si).hub).slice(0, 3);   // the Center has its own row
   return html`<div class="startpick">
     <a class="sp-search" href="#/search?for=${key}">${icon('search', 20)}<span>Stop, place or address</span></a>
-    <button type="button" class="sp-main blueprint" id="go-near">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b><span class="sub">Uses location on this device only</span></span></button>
+    <button type="button" class="sp-main blueprint" id="go-near">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b></span></button>
     ${hubBay && !(d && d.hub) ? html`<a class="sp-row" href="#/go/${to}/${hubBay}">${icon('hub', 22)}<span class="col"><b>${D.hub.name}</b><span class="sub">${hubPreview || 'Every route starts here'}</span></span></a>` : ''}
     <a class="sp-row" href="#/map/from/${to}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>
-    ${saved.length || lately.length ? html`<div class="sp-sec">On this device</div>${saved.map(p => html`<a class="sp-row" href="#/go/${to}/${atPath(p)}">${icon('star', 22)}<span class="col"><b>${p.label}</b>${p.sub ? html`<span class="sub">${p.sub}</span>` : ''}</span></a>`)}${lately.map(si => html`<a class="sp-row" href="#/go/${to}/${stop(si).id}">${icon('history', 22)}<span class="col"><b>${stop(si).hub ? D.hub.name : stopTitle(si)}</b>${stop(si).town && stop(si).town !== 'Logan' ? html`<span class="sub">${stop(si).town}</span>` : ''}</span></a>`)}` : ''}
-    <span class="ask-note">Location stays on this device. It picks the stops you can walk to.</span></div>`;
+    ${saved.length || lately.length ? html`<div class="sp-sec">Saved and recent</div>${saved.map(p => html`<a class="sp-row" href="#/go/${to}/${atPath(p)}">${icon('star', 22)}<span class="col"><b>${spotName(p)}</b></span></a>`)}${lately.map(si => html`<a class="sp-row" href="#/go/${to}/${stop(si).id}">${icon('history', 22)}<span class="col"><b>${stop(si).hub ? D.hub.name : stopTitle(si)}</b>${stop(si).town && stop(si).town !== 'Logan' ? html`<span class="sub">${stop(si).town}</span>` : ''}</span></a>`)}` : ''}</div>`;
 }
 
 /** What a shared link to these directions opens: the address as it is, but the way picked only from a start picked
@@ -215,7 +232,8 @@ export function render({ to, from, at, plan, t }, clockNow) {
 }
 /** The sheet: the head and the trip's settings; the way picked, summed up (leave, arrive, how long, the change) and
  *  then told step by step as a timeline; the same way later as a strip of times; and the other ways as rows, one a
- *  route, in the order asked for. */
+ *  route, in the order asked for. At the foot, with a walk in the way drawn: its minutes are a reckoning from the
+ *  distance (geo.js walkMins), and what the map's red is. */
 function sheet(J, head, clockNow, fixed = false, also = '') {
   const p0 = J.plans[0], P = J.plans[J.i];
   const day = p0.day > 0 ? html`<div class="dayhead">${fixed ? fmtDay(p0.ymd, true) + ' · nothing more that day' : (p0.day === 1 ? 'Tomorrow, ' + fmtDay(p0.ymd) : fmtDay(p0.ymd, true)) + ' · nothing more today'}</div>` : '';
@@ -230,7 +248,7 @@ function sheet(J, head, clockNow, fixed = false, also = '') {
   const rows = groups.size ? html`<div class="jrows" role="list">${[...groups.values()].map(g => planRow(g[0][0], J.hrefs[g[0][1]], g.slice(1), clockNow, fixed))}</div>` : '';
   return html`<div class="gohead">${head}${day}${also}${summary(P, J, clockNow, fixed)}${walkAll(J, P, clockNow)}</div>
     <div class="journeysheet legs">${timeline(P, J)}${later}${sortRow}${rows}</div>
-    <div class="fine">From the timetable and the live feed, worked out on this phone. Walks are timed from the distance as the crow flies and a third more for corners${steepKnown() ? '; the map shades steep ground red' : ''}.</div>`.s;
+    ${P.legs.some(l => l.kind === 'walk' && l.mins >= 1) ? html`<div class="fine">Walking times are rough.${steepKnown() ? ' Red on the map is steep ground.' : ''}</div>` : ''}`.s;
 }
 /** A way's shape, for grouping: its rides, each by route and where it's boarded. The same shape at another time is the
  *  same way, later. */
