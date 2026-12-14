@@ -828,6 +828,7 @@ a.land-alert.linked .more-link { text-decoration: underline; font-weight: 600; }
 .land > .ask { padding-top: 14px; }
 .land-purpose { margin: 14px 16px 0; font: 600 1.25rem/1.3 var(--font-heading); text-wrap: pretty; }   /* a first visit: what it is, in a line */   /* where to: first on a first visit, under the rider's stop and the stops beside it after */
 .hero { display: flex; flex-direction: column; gap: 14px; margin: 18px 12px 0 16px; padding-right: 16px; border-right: 2px solid var(--color-text); color: inherit; text-decoration: none; }
+.hero + .section { margin-top: 18px; }   /* not against the Then row (a line of words was between them once) */
 .hero .eye { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .hero .eye .eyebrow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hero-main { display: flex; flex-direction: column; gap: 14px; color: inherit; text-decoration: none; }
