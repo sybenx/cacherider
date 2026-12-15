@@ -316,6 +316,10 @@ test('the Transit Center\'s day: every bus a column, opened at now, a run a tap 
   const hrefs = await strip.locator('svg a').evaluateAll(as => as.map(a => a.getAttribute('href')));
   expect(hrefs.length).toBeGreaterThan(n);
   expect(hrefs.every(h => /^#\/stop\/[^?]+\?run=\d+&on=\d{8}$/.test(h))).toBe(true);
+  // A bar at the Center says its time under the pointer (the user, 2026-12-15), a loop's without a '~': not at the Center.
+  const tips = await strip.locator('.ds-hit title').allTextContents();
+  expect(tips.length).toBeGreaterThan(0);
+  expect(tips.every(x => /^.+ (leaves|gets in) \d{1,2}:\d{2}( [AP]M)?$/.test(x)), tips.find(x => !/^.+ (leaves|gets in) \d{1,2}:\d{2}( [AP]M)?$/.test(x))).toBe(true);
   // Ahead: a weekday as the timetable runs it, by the timetable alone (no now on it, nothing live), from its first bus.
   await expect(page.locator('.ds-days a[aria-current="page"]').filter({ visible: true })).toHaveText('Saturday');
   await page.locator('.ds-days a', { hasText: 'Weekday' }).filter({ visible: true }).first().click();
@@ -3775,6 +3779,15 @@ test('Transit Center: the rest of the day, a line a route with its last bus, a t
     await expect(row, `Route ${k}'s line`).toContainText(last.replace(' ', '\u00a0'));
     if (part) await expect(row, `Route ${k}'s last run, part way`).toContainText(last.replace(' ', '\u00a0') + ' part way');
   }
+  // The odd ones first (the user, 2026-12-15: '16 and the loops. 12 and 11, then all the rest'), the loops' and the 16's
+  // badges a size up; opened, the list sits under its button, not beside it (the map card's '.open' laid them side by side).
+  const firsts = await sec.locator('.tcd-row:not(.tcd-none)').evaluateAll(rs => rs.map(r => r.querySelector('.badge').textContent.trim()));
+  const rk = k => ['G', 'B'].includes(k) ? 0 : ['16', '12', '11'].includes(k) ? 1 + ['16', '12', '11'].indexOf(k) : 9;
+  expect(firsts.map(rk), firsts.join(' ')).toEqual(firsts.map(rk).sort((a, b) => a - b));
+  const loopB = sec.locator('.tcd-row:not(.tcd-none) .badge', { hasText: /^[GB]$/ }).first(), numB = sec.locator('.tcd-row:not(.tcd-none) .badge', { hasText: /^(1|2|3|5|6|7|8|9|15)$/ }).first();
+  if (await loopB.count() && await numB.count()) expect((await loopB.boundingBox()).height).toBeGreaterThan((await numB.boundingBox()).height);
+  const btn = page.locator('.tcl-more').filter({ visible: true }).first();
+  if (await btn.count()) expect((await sec.boundingBox()).y).toBeGreaterThanOrEqual((await btn.boundingBox()).y + (await btn.boundingBox()).height - 1);
   // a line of one route: its card, every time it leaves today
   const one = sec.locator('a.tcd-row').first();
   const href = await one.getAttribute('href');
@@ -3787,6 +3800,32 @@ test('Transit Center: the rest of the day, a line a route with its last bus, a t
   await expect(sec.locator('.section > span').first()).not.toHaveText(/^The rest of today$/i);
   await expect(sec.locator('.section .note')).toHaveCount(0);
   await expect(sec.locator('.tcd-row:not(.tcd-none)', { hasText: ' from ' }).first()).toBeVisible();
+});
+
+test('a loop\'s timetable minutes away from the Center say ~, the Center\'s don\'t', async ({ page }) => {
+  // The user, 2026-12-15: loop schedules 'are not guaranteed, only estimates', a '~' on them; not at the Center, where a
+  // loop bus leaves on its minute or holds for it. The feed refused: every time the timetable's.
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
+  const tue = new Date(); tue.setDate(tue.getDate() + ((2 - tue.getDay() + 7) % 7 || 7)); tue.setHours(10, 0, 0, 0);
+  await page.clock.setFixedTime(tue);
+  await open(page, '#/hub');
+  const id = await page.evaluate(async () => {
+    const { D, timesOn } = await import('/app/data.js'), t = await import('/app/time.js');
+    const ri = D.routes.findIndex(r => r.long === 'Blue Loop');
+    const s = D.stops.find((s, si) => !s.hub && (s.routes || []).length === 1 && s.routes[0] === ri && timesOn(si, t.now().ymd).length);
+    return s ? s.id : null;
+  });
+  test.skip(!id, 'no Blue Loop stop of its own running that day');
+  await go(page, '#/stop/' + id);
+  const day = page.locator('.phone-day').filter({ visible: true }).first();
+  await expect(day.locator('.hr-dep').first()).toContainText(/~\d/);
+  await expect(day.locator('.ws-eye')).toContainText(/Last bus ~\d/);
+  await expect(page.locator('.stop-page .row .t').filter({ visible: true }).first()).toContainText(/^~\d/);
+  // At the Center, the Blue Loop's own times plain.
+  await go(page, '#/hub/B');
+  const tc = page.locator('.tc-day').filter({ visible: true }).first();
+  await expect(tc).toContainText('today from here');
+  await expect(tc).not.toContainText('~');
 });
 
 test('Transit Center on a wide screen: the map left where it is, no view buttons', WIDE, async ({ page }) => {

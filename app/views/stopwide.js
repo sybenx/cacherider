@@ -3,7 +3,7 @@
 import { D, stop, tripStops, tripEnd, timesOn, nextTrip, prevTrip, tripRoute, closedRoutes, onRequest, timed, busOf, keptOn } from '../data.js';
 import { rt, busNth, callAt } from '../rt.js';
 import { clock, clockText, clockShort, fmtDay, isGone, now } from '../time.js';
-import { html, raw, esc, badge, lively, headsign, isLoop, icon, heard, heardName, timedMark, routeName, busName } from '../ui.js';
+import { html, raw, esc, badge, lively, headsign, isLoop, icon, heard, heardName, timedMark, routeName, busName, about } from '../ui.js';
 import { isWide } from '../wide.js';
 
 // The run last laid out, for its map.
@@ -61,7 +61,7 @@ function runParts(t, si, ymd, clockNow) {
     }
   }
   let atHub = false;   // the ride got in at the Center: its last row, and the list ends there
-  points.push({ si, t: 'You · ' + clockText(t.min + delay), rank: 0, leg: 0, r: t.r });
+  points.push({ si, t: 'You · ' + (t.live ? '' : about(t.r, si)) + clockText(t.min + delay), rank: 0, leg: 0, r: t.r });
   legs.push({ ri, seq: [[t.min, si]] });
   for (let legNo = 0; legNo < 6; legNo++) {
     for (const [m, s] of seq.slice(from)) {
@@ -99,7 +99,7 @@ function runParts(t, si, ymd, clockNow) {
     // A stop the detour skips: one quiet line in its place, the landmark alone, not a stop's row with a dash for a time.
     if (x.skip) return `<a class="run-stop skipped" href="#/stop/${esc(stop(x.s).id)}" data-id="${esc(stop(x.s).id)}" data-si="${x.s}"><span class="run-t"></span><span class="run-n">${esc(heardName(x.s).name)} <em>skipped · detour</em></span></a>`;
     const name = heard(x.s).s;   // the landmark the bus announces, the address under it
-    return `<a class="run-stop${x.leg ? ' later' : ''}" href="#/stop/${esc(stop(x.s).id)}" data-id="${esc(stop(x.s).id)}" data-si="${x.s}"><span class="run-t${x.est ? ' est' : ''}">${esc(clock(x.m).h)}<small>${esc(clock(x.m).ap)}</small></span><span class="run-n">${name}${end ? '<em>ends here · drop-off only</em>' : x.req ? '<em>on request</em>' : timed(x.s, x.r) ? timedMark(x.r).s : ''}</span></a>`;
+    return `<a class="run-stop${x.leg ? ' later' : ''}" href="#/stop/${esc(stop(x.s).id)}" data-id="${esc(stop(x.s).id)}" data-si="${x.s}"><span class="run-t${x.est ? ' est' : ''}">${x.est ? '' : about(x.r, x.s)}${esc(clock(x.m).h)}<small>${esc(clock(x.m).ap)}</small></span><span class="run-n">${name}${end ? '<em>ends here · drop-off only</em>' : x.req ? '<em>on request</em>' : timed(x.s, x.r) ? timedMark(x.r).s : ''}</span></a>`;
   }).join('');
   // The map's labels: a time by each stop, a stop's once (the Transit Center between runs says in and out).
   const seen = new Set([si]);
@@ -107,15 +107,15 @@ function runParts(t, si, ymd, clockNow) {
     if (x.div) { const p = points.find(q => q.si === x.s); const lab = (x.inMin !== null ? clock(x.inMin).h + '–' : '') + clock(x.outMin).h; if (p) p.t = lab; else { points.push({ si: x.s, t: lab, rank: 1, leg: 0, r: x.from }); seen.add(x.s); } return; }
     if (seen.has(x.s)) return;
     seen.add(x.s);
-    points.push({ si: x.s, t: x.skip ? '' : x === lastStop && ended ? clockText(x.m) + ' · end' : clock(x.m).h, rank: x === lastStop ? 1 : i + 2, leg: x.leg, r: x.r });
+    points.push({ si: x.s, t: x.skip ? '' : (x.est ? '' : about(x.r, x.s)) + (x === lastStop && ended ? clockText(x.m) + ' · end' : clock(x.m).h), rank: x === lastStop ? 1 : i + 2, leg: x.leg, r: x.r });
   });
   shown = { key: t.trip + ':' + si + ':' + delay + ':' + rows.length, trip: t.trip, ymd, legs: legs.filter(l => l.seq.length > 1 || legs.indexOf(l) === 0), points };
   // The Center it left, above this stop's rows: 'left' once the time's gone, else 'leaves' (a run picked ahead).
   const gone = left && (ymd < clockNow.ymd || (ymd === clockNow.ymd && isGone({ min: left.m, day: 0 }, clockNow)));
   const head = left ? `<a class="run-stop run-hub" href="#/stop/${esc(stop(left.s).id)}" data-id="${esc(stop(left.s).id)}" data-si="${left.s}"><span class="run-t${left.est ? ' est' : ''}">${esc(clock(left.m).h)}<small>${esc(clock(left.m).ap)}</small></span><span class="run-n">${esc(D.hub.name)}<em>${gone ? 'left' : 'leaves'}</em></span></a>` : '';
-  const foot = back !== false ? `<p class="run-then">Back at this stop at ${esc(clockText(back))}.</p>` : '';
+  const foot = back !== false ? `<p class="run-then">Back at this stop at ${about(t.r, si)}${esc(clockText(back))}.</p>` : '';
   return {
-    top: (close, step = '') => `<div class="run-top">${badge(t.r, 26).s}<div class="col"><b>The ${esc(clockText(t.min))}<span class="rs-here"> from here</span></b><span class="muted">${esc(headsign(t))}${delay ? ` · running ${delay} min late` : ''}</span>${whichBus(t, ymd)}</div>${step}<button type="button" class="btn btn-ghost btn-icon" ${close} aria-label="Close">${icon('close', 20).s}</button></div>`,
+    top: (close, step = '') => `<div class="run-top">${badge(t.r, 26).s}<div class="col"><b>The ${t.live ? '' : about(t.r, si)}${esc(clockText(t.min))}<span class="rs-here"> from here</span></b><span class="muted">${esc(headsign(t))}${delay ? ` · running ${delay} min late` : ''}</span>${whichBus(t, ymd)}</div>${step}<button type="button" class="btn btn-ghost btn-icon" ${close} aria-label="Close">${icon('close', 20).s}</button></div>`,
     list: stopsRows.length ? `<div class="run-stops">${head}${html1}</div>` : '<p class="muted">This stop is the end of its run.</p>',
     foot,
   };
@@ -134,7 +134,7 @@ function dayOf(si, next, clockNow) {
   rows = rows.filter(t => Math.floor(t.min / 60) >= from).sort((a, b) => a.min - b.min);
   return rows.length ? { rows, head, from, today, ymd } : null;
 }
-const depBtn = (t, d, clockNow, on) => `<button type="button" class="hr-dep${d.today && (t.gone || isGone(t, clockNow)) ? ' past' : ''}${on ? ' on' : ''}" data-trip="${t.trip}" data-on="${d.ymd}" aria-pressed="${on ? 'true' : 'false'}">${badge(t.r, 20).s}<span class="${t.live ? 'est' : ''}">${esc(clock(t.min).h)}</span></button>`;
+const depBtn = (t, d, clockNow, on) => `<button type="button" class="hr-dep${d.today && (t.gone || isGone(t, clockNow)) ? ' past' : ''}${on ? ' on' : ''}" data-trip="${t.trip}" data-on="${d.ymd}" aria-pressed="${on ? 'true' : 'false'}">${badge(t.r, 20).s}<span class="${t.live ? 'est' : ''}">${t.live ? '' : about(t.r, t.si)}${esc(clock(t.min).h)}</span></button>`;
 
 /** The day at a stop, an hour to a column, from the current hour; the next day with buses once today's are done.
  *  A time is a button for its run, which opens in a sheet over the page (`pick.trip` the one open). */
@@ -147,7 +147,7 @@ export function restOfDay(si, next, clockNow, pick) {
   const last = rows.reduce((x, t) => t.min > x.min ? t : x, rows[0]);
   const nowH = Math.floor(clockNow.min / 60);
   const cols = [...hours].map(([h, list]) => `<div class="hr${today && h === nowH ? ' now' : ''}"><span class="hr-h">${esc(clockShort(h * 60))}</span>${list.map(t => depBtn(t, d, clockNow, pick.trip === t.trip)).join('')}</div>`).join('');
-  const lastLine = `Last bus ${clockText(last.min)} · ${routeName(last.r, false)}`;
+  const lastLine = `Last bus ${about(last.r, si)}${clockText(last.min)} · ${routeName(last.r, false)}`;
   return html`<section class="ws-sec ws-day phone-day"><div class="ws-eye"><span>${head}</span><span>${lastLine}</span></div><div class="hours">${raw(cols)}</div><p class="day-hint">Tap a time for its stops from here on.</p></section>`;
 }
 

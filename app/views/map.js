@@ -4,7 +4,7 @@ import * as maplibregl from '../../vendor/maplibre-gl.mjs';
 import { layers, namedFlavor } from '../../vendor/basemaps.mjs';
 import { D, swapsOn, staysOn, BASE, nearest, stop, offSeason, route, nextAt, timed, POOL, servicesOn, nextServiceDay, holidayOn, offDayWords, nextPulse, distance, stopAlerts, closedRoutes, activeAlerts, alertRoutes, timesOn, tripStops, tripEnd, nextTrip, tripRoute, onRequest, A, P as PLACES, O as OSM_PLACES, routeAlerts, routeOrder, runEnd, prevTrip, lastTripOn, runOf, dirName, family, familyKey, familyNow, isHalf, corridor, corridorKey, kinOf, roadOf, dayPart, nextRunOf, pref, opOf, carriesOn, agencyRuns, keptOn } from '../data.js';
 import { now, relative, fmtDay, dayName, clock, clockText, clockShort, metres, dayFrom, isGone, isDue, minsTo } from '../time.js';
-import { busName, daysOffNote, routeName, html, icon, timedMark, badge, badges, time, sched, corners, stopRow, isLoop, when, loopArrival, liveMark, headsign, lively, fillLater, routeBadgeLink, heard, heardName, closeTo, replaceTo, openTo, routeHref, travel, keptDay } from '../ui.js';
+import { about as aboutMark, busName, daysOffNote, routeName, html, icon, timedMark, badge, badges, time, sched, corners, stopRow, isLoop, when, loopArrival, liveMark, headsign, lively, fillLater, routeBadgeLink, heard, heardName, closeTo, replaceTo, openTo, routeHref, travel, keptDay } from '../ui.js';
 import { nearMe, morph } from '../main.js';
 import { nearestTo, whereabouts, spotKey, spotOf, atPath, byWalk, walkWay, steepImage } from '../geo.js';
 import { U, live, busNext, stopRowU, nearestUSU, chip, meter, liveTag, heading, loadWords, isStale, lastSeen, offNote, hours, untilWords } from '../usu.js';
@@ -1637,7 +1637,8 @@ function foldRows(xs, ri, seq) {
       const ts = held.map(x => x.n && x.n.day === 0 ? lively(x.n).min : null), z = ts[ts.length - 1];
       const up = ts.every((t, k) => t !== null && (!k || t >= ts[k - 1])), b = up ? clock(z) : null;
       const soon = ts.filter(t => t !== null), a = up ? clock(ts[0]) : soon.length ? clock(Math.min(...soon)) : null;
-      const span = !a ? '' : ' · ' + (!up ? 'from ' + a.h + (a.ap ? ' ' + a.ap : '') : a.h === b.h ? a.h + (a.ap ? ' ' + a.ap : '') : a.h + (a.ap !== b.ap ? ' ' + a.ap : '') + '–' + b.h + (b.ap ? ' ' + b.ap : ''));
+      const ab = held.some(x => x.n && x.n.day === 0 && lively(x.n).live) ? '' : aboutMark(ri, held[0].si);   // a loop's timetable minutes: about (none where the feed has one)
+      const span = !a ? '' : ' · ' + (!up ? 'from ' + ab + a.h + (a.ap ? ' ' + a.ap : '') : a.h === b.h ? ab + a.h + (a.ap ? ' ' + a.ap : '') : ab + a.h + (a.ap !== b.ap ? ' ' + a.ap : '') + '–' + b.h + (b.ap ? ' ' + b.ap : ''));
       out.push(html`<details class="rs-fold" data-stops="${ids.join(' ')}"${open ? html.raw(' open') : ''}><summary class="rs-foldsum"><span>${held.length} stops${span}</span>${icon('down', 16)}</summary>${held.map(x => x.row)}</details>`);
     }
     held = [];
@@ -1828,7 +1829,7 @@ function yourStop(ri, si, k, h, seq, along, buses, clockNow, way = '') {
   else if (t.day > 0) {
     // A half done for the day here, its other half still to call: that, not tomorrow's (16 AM's page at noon).
     const o = isHalf(ri) ? nextAt(si, 1, clockNow, 1, x => family(ri).includes(x.r) && x.r !== ri && (k === null || String(x.dir) === k))[0] : null;
-    line = html`<span class="rel">No more ${name} here today · ${o ? `${dayPart(o.r)} runs from ${clockText(o.min)}` : `next ${t.day === 1 ? 'tomorrow' : dayName(t.ymd)} ${clockText(t.min)}`}</span>`;
+    line = html`<span class="rel">No more ${name} here today · ${o ? `${dayPart(o.r)} runs from ${clockText(o.min)}` : `next ${t.day === 1 ? 'tomorrow' : dayName(t.ymd)} ${aboutMark(t.r, t.si)}${clockText(t.min)}`}</span>`;
   }
   else {
     const lt = lively(t);
@@ -4871,7 +4872,7 @@ async function routeTimes(ri, clockNow) {
     const d = distance(p.lat, p.lon, q.lat, q.lon), x = (bear(p, q) - way.get(si)) * Math.PI / 180;
     return Math.abs(d * Math.sin(x)) < 80 && Math.abs(d * Math.cos(x)) < 800; });
   // A time as short as it reads: today's bare, a later day's with its day ("6:23 Mon"), in grey besides.
-  const short = t => clock(t.min).h + (t.day === 0 ? '' : ' ' + dayName(t.ymd, true));
+  const short = t => (t.live ? '' : aboutMark(t.r, t.si)) + clock(t.min).h + (t.day === 0 ? '' : ' ' + dayName(t.ymd, true));
   const dk = dark(), colour = t => t.live ? (dk ? '#94bce3' : '#416180') : t.day > 0 ? (dk ? '#9a9ca0' : '#6b6c70') : (dk ? '#eef0f2' : '#1d1f20');
   // Whose time it is. With two buses out on the route a stop's next bus could be either, so each time says which
   // ('6:10 · bus 4006'), the same numbers the route's card lists. A bus picked out (its ring, its card) narrows the

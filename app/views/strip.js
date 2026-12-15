@@ -195,7 +195,11 @@ export function strip(clockNow, today = true, dayK = '') {
   buses.forEach((b, c) => {
     const lanes = b.keys.slice(0, 3), cx = c * CW + CW / 2, gap = lanes.length === 3 ? 12 : 14;
     const lx = x => cx + (Math.max(0, lanes.indexOf(familyKey(x.r))) - (lanes.length - 1) / 2) * gap;
-    let g = '';
+    let g = '', hits = '';
+    // Its times at the Center under the pointer (the user, 2026-12-15: 'hover over the transit center bar on the all day
+    // view to see the time'): a mark over each bar or step there, on top of the runs, a way into the run it starts as the
+    // run under it is. The Center's times are a loop's firmest, so no '~' (the user: not at the Center).
+    const hit = (X, yy, x, m, w) => { hits += `<a href="#/stop/${D.stops[x.link.si].id}?run=${x.link.ti}&amp;on=${ymd}" tabindex="-1" aria-hidden="true"><rect x="${X - 10}" y="${yy - 6}" width="20" height="12" fill="transparent" class="ds-hit"><title>${esc(routeName(x.r, false))} ${w} ${clockText(m)}</title></rect></a>`; };
     b.runs.forEach((x, k) => {
       const prev = b.runs[k - 1], nx = b.runs[k + 1], X = lx(x), op = past(x.b) ? 0.4 : 1;
       const stepIn = prev && x.a - prev.b <= 45 && lx(prev) !== X, stepOut = nx && nx.a - x.b <= 45 && lx(nx) !== X;
@@ -204,15 +208,16 @@ export function strip(clockNow, today = true, dayK = '') {
         const px = lx(prev), o = past(x.a) ? 0.4 : 1;
         if (x.a - prev.b > 45) g += `<line x1="${px}" x2="${X}" y1="${y(prev.b) + 6}" y2="${y(x.a) - 6}" class="ds-out"/>`;
         else if (stepIn) { const ya = y(prev.b) - J, yb = y(x.a) + J, ym = (ya + yb) / 2, d = Math.sign(X - px), rr = Math.min(4, (yb - ya) / 2);
-          g += `<path d="M${px} ${ya}L${px} ${ym - rr}Q${px} ${ym} ${px + d * rr} ${ym}L${X - d * rr} ${ym}Q${X} ${ym} ${X} ${ym + rr}L${X} ${yb}" class="ds-step" opacity="${o}"/>`; }
-        else { const ym = (y(prev.b) + y(x.a)) / 2; g += `<line x1="${X - 6}" x2="${X + 6}" y1="${ym}" y2="${ym}" class="ds-bar" opacity="${o}"/>`; }
+          g += `<path d="M${px} ${ya}L${px} ${ym - rr}Q${px} ${ym} ${px + d * rr} ${ym}L${X - d * rr} ${ym}Q${X} ${ym} ${X} ${ym + rr}L${X} ${yb}" class="ds-step" opacity="${o}"/>`;
+          if (hubSi(x.from)) hit((px + X) / 2, ym, x, x.a, 'leaves'); }
+        else { const ym = (y(prev.b) + y(x.a)) / 2; g += `<line x1="${X - 6}" x2="${X + 6}" y1="${ym}" y2="${ym}" class="ds-bar" opacity="${o}"/>`; hit(X, ym, x, x.a, 'leaves'); }
       }
       // Where a day starts or ends, or a stretch out of service: a bar if it's the Center (a loop's always is: it
       // starts and ends its day there, the feed's cut on Main Street notwithstanding), a small ring if it's elsewhere.
       const cap = (si, m) => hubSi(si) || x.loop ? `<line x1="${X - 6}" x2="${X + 6}" y1="${y(m)}" y2="${y(m)}" class="ds-bar" opacity="${op}"/>` : `<circle cx="${X}" cy="${y(m)}" r="3.5" class="ds-ring" opacity="${op}"/>`;
-      if (!prev || x.a - prev.b > 45) g += cap(x.from, x.a);
-      if (!nx || nx.a - x.b > 45) g += cap(x.to, x.b);
-      for (const m of x.via || []) g += `<line x1="${X - 6}" x2="${X + 6}" y1="${y(m)}" y2="${y(m)}" class="ds-bar" opacity="${past(m) ? 0.4 : 1}"/>`;
+      if (!prev || x.a - prev.b > 45) { g += cap(x.from, x.a); if (hubSi(x.from)) hit(X, y(x.a), x, x.a, 'leaves'); }   // a loop's day starts and ends on Main Street in the feed: no Center time there
+      if (!nx || nx.a - x.b > 45) { g += cap(x.to, x.b); if (hubSi(x.to)) hit(X, y(x.b), x, x.b, 'gets in'); }
+      for (const m of x.via || []) { g += `<line x1="${X - 6}" x2="${X + 6}" y1="${y(m)}" y2="${y(m)}" class="ds-bar" opacity="${past(m) ? 0.4 : 1}"/>`; hit(X, y(m), x, m, 'leaves'); }
       // Its route's number beside a run where the bus runs two (which lane is which), where there's room.
       const li = lanes.indexOf(familyKey(x.r));
       if (lanes.length > 1 && y(x.b) - y(x.a) > 26) g += `<text x="${li === 0 ? X - 6 : X + 6}" y="${y(x.a) + 13}" text-anchor="${li === 0 ? 'end' : 'start'}" fill="${ink(x.r)}" class="ds-num" opacity="${op}">${familyKey(x.r)}</text>`;
@@ -222,10 +227,11 @@ export function strip(clockNow, today = true, dayK = '') {
     // timetable has a run of it on the road.
     if (nowY !== null) {
       const d = nowDot(b, live, clockNow.min, y, lx, on, past, 6);
-      g += barsOut(g, d, 6) + d.svg + d.mark;
+      g += barsOut(g, d, 6) + hits + d.svg + d.mark;
+      hits = '';
       if (d.bus) feet[c] = { bus: d.bus, dl: d.dl };
     }
-    svg += `<g>${g}</g>`;
+    svg += `<g>${g}${hits}</g>`;
   });
   if (nowY !== null) { svg += `<line x1="0" x2="${W}" y1="${nowY}" y2="${nowY}" class="ds-now"/>`; axis += `<span class="ds-hr ds-nowt" style="top:${nowY}px">${clockShort(clockNow.min)}</span>`; }
   // The bar at the foot, held there as the heads are at the top: under each column the number of the bus out on it

@@ -835,6 +835,7 @@ a.land-alert.linked .more-link { text-decoration: underline; font-weight: 600; }
 .hero .stopname { font-size: 1.25rem; font-weight: 500; line-height: 1.2; }
 .giant { display: flex; align-items: center; font-family: var(--font-heading); font-weight: 600; font-size: clamp(100px, 40vw, 170px); line-height: .8; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: 6px 0 0 -4px; }
 .giant.long { font-size: clamp(90px, 36vw, 160px); }   /* 10:30 AM: two-digit hours and the meridiem, a size down to fit a phone */
+.giant .about { font-size: .4em; margin-right: .06em; }   /* a loop's timetable minute: about then, small beside the time */
 .giant .ap { align-self: flex-end; font-size: .26em; line-height: 1; margin: 0 0 .12em .12em; letter-spacing: .02em; }
 .giant .colon { display: flex; flex-direction: column; gap: .2em; margin: 0 .06em; }
 .giant .colon i { display: block; width: .12em; height: .12em; background: var(--color-accent); }
@@ -1192,6 +1193,8 @@ button.hr-dep.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--color-accent); 
 .tcl-rest.open .tcl-more::after { content: ' ⌄'; }
 .tcl-rest:not(.later) > .tcd { display: none; }
 .tcl-rest.open > .tcd { display: block; }
+/* opened, it's still the list under its button: the map card's '.open' (a row of buttons) laid the two side by side */
+.mapcard .tcl-rest.open { display: block; padding: 0; }
 .tcl-rest:not(.later) .tcd > .section > span:first-child { display: none; }   /* 'The rest of today': the button says it */
 .tcl-row.hov { background: color-mix(in srgb, var(--color-accent-700) 10%, transparent); }   /* its route under the pointer on the map */
 @media (hover: hover) { .tcl-row:hover, .tcl-all:hover, .tcl-grp-h.lights:hover { background: var(--cr-hover); } .tcl-bus.lights:hover { color: var(--color-accent-700); } }
@@ -1199,6 +1202,8 @@ button.hr-dep.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--color-accent); 
 .tcd-w { flex: 1 1 14em; font-size: 0.9375rem; }
 .tcd-none .tcd-w { color: var(--cr-muted); }
 .tcd-none .badge { opacity: .7; }
+/* the loops' and the 16's, a size up: the ones a rider can't guess from the half-hour pattern */
+.tcl .tcd .badge-32 { min-width: 38px; height: 30px; padding: 0 7px; border-radius: 6px; font-size: 1rem; }
 .tcd .day-hint { padding: 0 16px; }
 @media (hover: hover) { a.tcd-row:hover { background: var(--cr-hover); } }
 /* a route's page: its buses between the stops, and the stops done for the day set back */

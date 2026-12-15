@@ -89,10 +89,15 @@ export function routeBadgeLink(ri, si, size, dir, any = false) {
 
 /** '8:06 AM' as the heading type, the meridiem small. */
 /** '8:06 AM' as the heading type, the meridiem small; `est` sets it in the live-estimate blue. */
-export function time(min, size = 26, est = false) {
+export function time(min, size = 26, est = false, pre = '') {
   const c = clock(min);
-  return raw(`<span class="t t-${size}${est ? ' est' : ''}">${c.h}<small>${c.ap}</small></span>`);
+  return raw(`<span class="t t-${size}${est ? ' est' : ''}">${pre}${c.h}<small>${c.ap}</small></span>`);
 }
+/** '~' before a loop's minute by the timetable away from the Transit Center: about then, not kept to (the user,
+ *  2026-12-15: loop schedules 'are not guaranteed, only estimates'). Not at the Center, where a loop bus leaves on its
+ *  minute or holds for it; not on the feed's own times, which say Live or Estimated already. */
+export const about = (r, si) => isLoop(r) && si !== undefined && si >= 0 && !D.stops[si]?.hub ? '~' : '';
+const aboutT = t => t && !t.live ? about(t.r, t.si) : '';
 
 export const sched = (t, more = '') => raw(t && t.req
   ? `<span class="sched req" title="The bus calls here this way only when asked: pull the cord to get off, or call ${esc(D.agency.phone)} ahead to be picked up">On request</span>`
@@ -186,7 +191,7 @@ export function when(t, size = 26) {
 }
 function whenRaw(t, size) {
   if (loopArrival(t)) return minsOut(t, size);
-  if (!t.live) return unseen(t) ? raw(time(t.min, size).s.replace(/<\/span>$/, '<i class="unseen-q" title="Its bus isn\u2019t in the live feed">?</i></span>')) : time(t.min, size);
+  if (!t.live) return unseen(t) ? raw(time(t.min, size, false, aboutT(t)).s.replace(/<\/span>$/, '<i class="unseen-q" title="Its bus isn\u2019t in the live feed">?</i></span>')) : time(t.min, size, false, aboutT(t));
   if (!moved(t)) return time(t.min, size, true);
   return raw(`<span class="whent"><s class="was" style="font-size:${Math.max(12, Math.round(size * .55)) / 16}rem">${esc(clock(schedOf(t)).h)}</s>${time(t.min, size, true).s}</span>`);
 }
@@ -238,7 +243,7 @@ export function lastLine(t) {
   if (part) while (k >= 0 && (runEnd(rows[k].trip)?.partial || !runs(rows[k]))) k--;
   const x = rows[k];
   if (!x || x.trip === t.trip) return '';
-  return (part ? 'Last ' + allTheWay(x.trip) + ' ' : 'Last ') + clockText(x.min).replace(' ', '\u00a0');
+  return (part ? 'Last ' + allTheWay(x.trip) + ' ' : 'Last ') + about(t.r, t.si) + clockText(x.min).replace(' ', '\u00a0');
 }
 export function depRow(t0, clockNow, opts = {}) {
   const t = lively(t0);

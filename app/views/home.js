@@ -4,7 +4,7 @@
 // ask for location beneath it. Search lives on its own page.
 import { D, stopNo, nextAt, nextPulse, pulseGroup, nextServiceDay, timesOn, newTimetable, recent, saved, setSaved, search, nearest, stop, distance, systemAlerts, quietWords, stopAlerts, closedRoutes, tripStops, routeOrder, liftHex, holidayOn, offDayWords, agencyRuns, firstFromHub } from '../data.js';
 import { relative, fmtDay, dayFrom, dayDiff, metres, clock, clockText, dayName, now, minsTo, isDue, isGone } from '../time.js';
-import { routeName, routeNames, oneEach, html, icon, badge, badges, time, sched, corners, stopRow, side, esc, headsign, liveMark, liveWord, when, wasLine, loopArrival, minsOut, lastTag, fillLater, moved, detourNotice, lively, schedOf, heardName, routeList, routeHref } from '../ui.js';
+import { about, routeName, routeNames, oneEach, html, icon, badge, badges, time, sched, corners, stopRow, side, esc, headsign, liveMark, liveWord, when, wasLine, loopArrival, minsOut, lastTag, fillLater, moved, detourNotice, lively, schedOf, heardName, routeList, routeHref } from '../ui.js';
 import { stopsAway } from '../rt.js';
 import { lightInks } from '../ink.js';
 import { pumpkinRoute } from './pumpkin.js';
@@ -202,9 +202,9 @@ function chips(clockNow) {
 }
 
 /** The giant time: hours, the two accent squares of the colon, minutes, and AM or PM small. */
-function giant(min, est = false) {
+function giant(min, est = false, pre = '') {
   const c = clock(min), [hh, mm] = c.h.split(':');
-  return html`<div class="giant${est ? ' est' : ''}${hh.length > 1 && c.ap ? ' long' : ''}" aria-label="${clockText(min)}"><span>${hh}</span><span class="colon"><i></i><i></i></span><span>${mm}</span>${c.ap ? html`<span class="ap">${c.ap}</span>` : ''}</div>`;   // AM or PM, lest Monday's 6:30 read as tonight's
+  return html`<div class="giant${est ? ' est' : ''}${hh.length > 1 && c.ap ? ' long' : ''}" aria-label="${pre ? 'About ' : ''}${clockText(min)}">${pre ? html`<span class="about" aria-hidden="true">${pre}</span>` : ''}<span>${hh}</span><span class="colon"><i></i><i></i></span><span>${mm}</span>${c.ap ? html`<span class="ap">${c.ap}</span>` : ''}</div>`;   // AM or PM, lest Monday's 6:30 read as tonight's
 }
 
 /** Shuttle stops nearest a point that aren't a Connect stop's pole (that stop stands for them), by the walk. */
@@ -253,9 +253,9 @@ function stopHeroBlock(si, why, clockNow) {
   const countdown = left !== null && (left <= 10 || arrival);
   const big = countdown
     ? html`<div class="giant count${first.live ? ' est' : ''}"><span>${left <= 0 ? 'NOW' : left}</span>${left > 0 ? html`<span class="unit">MIN</span>` : ''}</div>`
-    : giant(first.min, !!first.live);
+    : giant(first.min, !!first.live, first.live ? '' : about(first.r, first.si));
   // Moved by the feed, the timetable's time stands crossed out, labelled, above the estimate's side.
-  const val = arrival ? '' : countdown ? time(first.min, 34, !!first.live) : first.day === 0 ? html`<span class="rt">${relative(first, clockNow)}</span>` : '';
+  const val = arrival ? '' : countdown ? time(first.min, 34, !!first.live, first.live ? '' : about(first.r, first.si)) : first.day === 0 ? html`<span class="rt">${relative(first, clockNow)}</span>` : '';
   const sideVal = val && moved(first) ? html`<span class="side">${wasLine(first)}${val}</span>` : val;
   const quiet = first.day > 1 ? quietWords(clockNow.ymd, first.ymd) : '';   // 'Monday · no buses Sunday'
   const dayWord = first.day === 0 ? '' : first.day === 1 ? 'Tomorrow' : dayName(first.ymd) + (quiet ? ' · ' + quiet : '');
@@ -304,7 +304,7 @@ function comingLine(si, first, clockNow) {
     const t = mine ? null : call(i), ring = i === j && at;
     // The feed's minute alone, in its blue: the timetable's, struck above it, is the big time's to say. This stop's is
     // the big time itself, said twice above: its ring and name end the line at the rider, no third time.
-    const tm = mine ? '' : t.gone ? '—' : loopArrival(t) ? minsOut(t, 17, clockNow) : time(t.min, 17, !!t.live);
+    const tm = mine ? '' : t.gone ? '—' : loopArrival(t) ? minsOut(t, 17, clockNow) : time(t.min, 17, !!t.live, t.live ? '' : about(t.r, t.si));
     return html`<div class="croute${mine ? ' here' : ''}"><i class="c-ring${ring ? ' on' : ''}"></i><span class="c-t">${tm}</span><span class="c-n">${mine ? stop(si).name : heardName(st[i][1]).name}</span></div>`;
   };
   // Its words without a Live of their own: the eye above says Live or Estimated, and the line is only drawn live.

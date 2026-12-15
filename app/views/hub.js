@@ -218,13 +218,19 @@ function dayOf(st, clockNow) {
     const said = w.replace(/ (AM|PM)\b/g, '\u00a0$1');   // a time kept whole on its line
     rows.set(said, [...(rows.get(said) || []), k]);
   }
-  // In order of number, another operator's after, the loops last: where a rider looks for theirs.
-  const rank = k => (st[k].loop ? 2000 : st[k].op ? 1000 : 0) + (parseInt(k) || 999);
+  // The odd ones first, the ones a rider can't guess from the half-hour pattern (the user, 2026-12-15: 'the oddballs
+  // should be more prominent at the bottom there, 16 and the loops. 12 and 11, then all the rest'): the loops, the 16,
+  // then 12 and 11, then the rest in order of number, another operator's after.
+  const ODD = ['16', '12', '11'];
+  const rank = k => st[k].loop ? 0 : ODD.includes(k) ? 100 + ODD.indexOf(k) : (st[k].op ? 2000 : 1000) + (parseInt(k) || 999);
   const ri = k => (per[k][0] || {}).r ?? st[k].ris[0];   // the half on the road (16 AM, 16 PM): its badge
-  const link = k => html`<a href="#/hub/${encodeURIComponent(k)}" aria-label="${nameOfKey(k, st[k].ris[0])}">${badge(ri(k), 26)}</a>`;
+  // The loops' and the 16's badges a size up where they still run (the user: 'make the blue and green chip a bit more prominent').
+  const big = (k, cls) => !cls && (st[k].loop || k === '16');
+  const chip = (k, cls) => badge(ri(k), big(k, cls) ? 32 : 26);
+  const link = (k, cls) => html`<a href="#/hub/${encodeURIComponent(k)}" aria-label="${nameOfKey(k, st[k].ris[0])}">${chip(k, cls)}</a>`;
   const line = (g, w, cls = '') => g.length === 1
-    ? html`<a class="tcd-row${cls}" href="#/hub/${encodeURIComponent(g[0])}" aria-label="${nameOfKey(g[0], st[g[0]].ris[0])}: ${w}"><span class="tcb-badges">${badge(ri(g[0]), 26)}</span><span class="tcd-w">${w}</span></a>`
-    : html`<div class="tcd-row${cls}"><span class="tcb-badges">${g.map(link)}</span><span class="tcd-w">${w}</span></div>`;
+    ? html`<a class="tcd-row${cls}" href="#/hub/${encodeURIComponent(g[0])}" aria-label="${nameOfKey(g[0], st[g[0]].ris[0])}: ${w}"><span class="tcb-badges">${chip(g[0], cls)}</span><span class="tcd-w">${w}</span></a>`
+    : html`<div class="tcd-row${cls}"><span class="tcb-badges">${g.map(k => link(k, cls))}</span><span class="tcd-w">${w}</span></div>`;
   const byRank = m => [...m].map(([w, g]) => [w, g.sort((a, b) => rank(a) - rank(b))]).sort((a, b) => rank(a[1][0]) - rank(b[1][0]));
   const all = ks.flatMap(k => per[k].filter(t => !t.cancelled).map(schedOf));
   // Another day: its first bus is the next hour's heading just above ('Tomorrow from 9:30 AM').
