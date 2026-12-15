@@ -2913,6 +2913,7 @@ test('Snowy roofs: every roof in town white on a day it snowed, faded in close u
   await page.emulateMedia({ colorScheme: 'light' });
   // a clear day: none; snow found while the page is open: on at once
   await snowDay(page, at, obs(at, 30, null, 2), 'fail');
+  await page.waitForFunction(() => window.__map && window.__map.getLayer('snow_roofs'));
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => document.documentElement.dataset.snowing)).toBeUndefined();
   await expect.poll(() => roofs(16.5).then(r => r.shown)).toBe('none');
