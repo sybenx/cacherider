@@ -543,8 +543,9 @@ test('days without buses: a line on a stop\'s page, a route\'s and the Center\'s
     const off = d.daysOff(c.ymd, 365);
     if (!off.length) return null;
     let k = 3; while (k < 7 && !d.agencyRuns(t.dayFrom(off[0].ymd, -k).ymd)) k++;
-    // Well before one, on a day the timetable covers (today or later): the next day off may be nearer than that.
-    const later = off.find((o, i) => t.dayFrom(o.ymd, -12).ymd >= c.ymd && !(i && t.dayFrom(o.ymd, -12).ymd <= off[i - 1].ymd && t.dayFrom(o.ymd, -5).ymd <= off[i - 1].ymd));
+    // Well before one, on a day the timetable covers (today or later), with no other day off in the week after it:
+    // twelve days before New Year's is five before Christmas, which the line rightly names.
+    const later = off.find(o => { const f = t.dayFrom(o.ymd, -12).ymd; return f >= c.ymd && !off.some(p => p.ymd >= f && p.ymd <= t.dayFrom(f, 8).ymd); });
     const near = t.dayFrom(off[0].ymd, -k).ymd, far = later ? t.dayFrom(later.ymd, -12).ymd : null;
     const s = d.D.stops.find(s => !s.hub && s.routes.length && d.timesOn(d.D.stopById[s.id], near).length);
     return { day: t.fmtDay(off[0].ymd), name: off[0].name, near, far, stop: s.id, route: d.D.routes[s.routes[0]].short, count: d.daysOff(near, 365).length };
