@@ -48,6 +48,8 @@ function fromOnly(at) {
   const hubBay = D.hub.bays[0] ? stop(D.hub.bays[0].stop).id : null;
   const parts = [html`<div class="backbar"><a class="btn btn-ghost" href="#/map/${path}" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Back</a></div>`];
   parts.push(html`<div class="head tight"><span class="eyebrow">Directions by bus</span><h1>From ${name}</h1></div>`);
+  // And back the other way: to it, the start still to choose.
+  parts.push(html`<div class="head tight pickhead"><h2>Where to?</h2><a class="btn btn-ghost pick-swap" href="#/go/${key}">${icon('swap', 18)}Swap</a></div>`);
   parts.push(html`<div class="ask"><button class="btn btn-primary btn-lg blueprint" id="go-home" type="button" data-from="${path}">${corners()}${icon('near', 20)}To where I am</button>
     <a class="btn btn-secondary btn-lg btn-block" href="#/map/to/${key}">${icon('map', 20)}To a spot on the map</a>
     <a class="btn btn-secondary btn-lg btn-block" href="#/search?from=${encodeURIComponent(key)}">To a stop, place or address</a>
@@ -211,7 +213,10 @@ export function render({ to, from, at, plan, t }, clockNow) {
   if (dest === undefined) return { html: html`<div class="backbar"><a class="btn btn-ghost" href="#/">${icon('back', 22)}Stops</a></div><div class="empty"><h2>No such stop</h2></div>`, title: 'Directions' };
   const { parts, key, hubBay, from: fromCtl } = headOf(to, e, at, t, clockNow);
   if (!origin) {
-    parts.push(html`<div class="head tight pickhead"><h2>Where from?</h2></div>`, startPicker(to, e, key, hubBay, clockNow));
+    // Swap here too, as between From and To once there's a start: the stop page's one Directions button comes here, and
+    // this is its way to start from the stop instead (it had a From here button of its own).
+    const here = spot ? atPath({ lat: d.lat, lon: d.lon, label: d.label || name }) : atPath({ lat: d.lat, lon: d.lon, label: d.hub ? D.hub.name : stopTitle(dest) });
+    parts.push(html`<div class="head tight pickhead"><h2>Where from?</h2><a class="btn btn-ghost pick-swap" href="#/go/-/${here}">${icon('swap', 18)}Swap</a></div>`, startPicker(to, e, key, hubBay, clockNow));
     return { html: parts.join(''), mount, title: 'Directions' };
   }
 

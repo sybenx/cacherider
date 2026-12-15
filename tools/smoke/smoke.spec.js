@@ -1528,7 +1528,7 @@ test('the panel on the right, set in Settings and kept: the map\'s buttons acros
   const s = await page.evaluate(async () => { const d = await import('/app/data.js'); const x = d.D.stops.find(s => !s.hub && s.routes.length >= 2 && !s.out); return { id: x.id, lat: x.lat, lon: x.lon }; });
   await go(page, '#/stop/' + s.id);
   const btns = page.locator('#side .gobtns a').filter({ visible: true });
-  await expect(btns).toHaveCount(2);
+  await expect(btns).toHaveCount(1);
   for (const b of await btns.all()) { const bb = await b.boundingBox(); expect(bb.x).toBeGreaterThanOrEqual(side.x); }
   await clear([[s.lat, s.lon]]);
   // A run of it opened from its rows: its sheet over the panel, not over the map (it opened on the left, the map a strip).
@@ -2113,7 +2113,7 @@ test('a stop\'s card on a phone, as the Center\'s board: rests at its next bus, 
     const time = await card.locator('.next .end > :first-child').boundingBox(), tabs = await page.locator('#tabs').boundingBox(), map = await page.locator('#map').boundingBox();
     expect(time.y + time.height, `the next bus's time above the tabs at 412x${height}`).toBeLessThanOrEqual(tabs.y);
     expect((await card.locator('.grip').boundingBox()).y - map.y).toBeGreaterThanOrEqual(0.5 * map.height - 2);
-    expect(await card.locator('.next + .gobtns a').count()).toBe(2);
+    expect(await card.locator('.next + .gobtns a').count()).toBe(1);
   }
   await page.setViewportSize(size);
   await go(page, '#/map');
@@ -3340,8 +3340,20 @@ test('stop: its page, a route badge, a run, saved and unsaved', PHONE, async ({ 
   await inBusHours(page);
   const id = await someStop(page);
   await go(page, '#/stop/' + id);
-  await expect(page.getByRole('link', { name: 'How to get here' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'From here' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Directions', exact: true })).toHaveAttribute('href', '#/go/' + id);
+  // One button: to the stop; where nothing says where from yet, Swap beside 'Where from?' starts from it instead, and
+  // back (the user, 2026-12-14: one button, the stop the destination, the swap for the other way).
+  await page.getByRole('link', { name: 'Directions', exact: true }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(new RegExp('#/go/' + id + '$'));
+  const swapIt = page.locator('.pickhead .pick-swap').filter({ visible: true });
+  if (await swapIt.count()) {
+    await swapIt.click();
+    await expect(page).toHaveURL(/#\/go\/-\/at\//);
+    await expect(page.locator('.pickhead h2').filter({ visible: true })).toHaveText('Where to?');
+    await swapIt.click();
+    await expect(page.locator('.pickhead h2').filter({ visible: true })).toHaveText('Where from?');
+  }
+  await go(page, '#/stop/' + id);
   const time = page.locator('button.hr-dep').filter({ visible: true }).first();
   if (await time.count()) { await time.click(); await expect(page).toHaveURL(/\?run=/); await go(page, '#/stop/' + id); }
   // Saved: the button says so, the stop kept, and home leads with it (no location: the first saved stop is the big

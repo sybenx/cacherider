@@ -9,7 +9,7 @@ import { U, chips, liveTag } from '../usu.js';
 import { metres as m2 } from '../time.js';
 import { app } from '../main.js';
 import { restOfDay, runSheet, wireSheet, sheetRun } from './stopwide.js';
-import { atPath } from '../geo.js';
+
 import { dayCard } from '../holiday.js';
 import { wirePointers, pointerDial } from '../pointer.js';
 
@@ -33,13 +33,12 @@ export function render({ id, full, run, on }, clockNow) {
   const where = html`${s.by ? html`<b>${s.by}</b> · ` : ''}${s.town && s.town !== 'Logan' ? s.town + ' · ' : ''}Stop ${stopNo(s) || s.id}${sd ? ` · ${sd}` : ''}`;
   // Across the road, the stop for the other way and the commonest wrong one to stand at: this side and that side as
   // two buttons under the name, each with the way its buses run, the map above labelled to match (map.js sideLabels).
-  // The way here and on from here as two buttons right after the next bus, ahead of the rest of the times: the user,
-  // 'somehow "How to get here and > From here" are hidden way down on the page. i think they should be more obvious
-  // buttons and the compass can be either ripped out or made smaller. i'm not sold on the compass anyway.', then
-  // 'compass does work, so maybe keep it': kept, small, at the foot of the page after the times. (They were under the
-  // name, ahead of the next bus, and on a phone the card opened with the bus under the tabs.) With no bus to come,
-  // after the words that say so.
-  const goBtns = html`<div class="gobtns"><a class="btn btn-secondary" href="#/go/${s.id}">${icon('route', 16)}How to get here</a><a class="btn btn-secondary" href="#/go/-/${atPath({ lat: s.lat, lon: s.lon, label: s.name })}">${icon('fwd', 16)}From here</a></div>`;
+  // One button for directions, right after the next bus, ahead of the rest of the times: to this stop from where the
+  // rider is, the directions' own swap for the other way (the user, 2026-12-14: 'maybe it ought to be one button instead
+  // of two, since you should be able to swap destination and departure location there', the stop the destination). It
+  // was two, 'How to get here' and 'From here', and before that under the name, ahead of the next bus, where on a phone
+  // the card opened with the bus under the tabs. With no bus to come, after the words that say so.
+  const goBtns = html`<div class="gobtns"><a class="btn btn-secondary" href="#/go/${s.id}">${icon('route', 16)}Directions</a></div>`;
   parts.push(html`<div class="head"><h1>${s.name}</h1><span class="where">${where}</span>${routeLinks(si)}${s.twin ? sidesRow(si) : ''}</div>`);
   // What a timed stop means, and the compass (which way and how far, turning with the phone, whenever there's a fix):
   // after the times, not ahead of them.
