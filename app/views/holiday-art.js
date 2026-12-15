@@ -145,7 +145,7 @@ export const WREATH = `<i class="hol-wreath" aria-hidden="true"><span class="hol
 export const SNOWCAP = '<svg class="hol-cap" viewBox="0 -4 44 7" preserveAspectRatio="none" aria-hidden="true"><path d="M0 2C4 -3 14 -2 22 -1C30 -3 40 -2 44 2V3H0Z" fill="#fff"/></svg>';
 // A little tree by the hall's doors, its foot at 0 0, lights on it, standing in a mound of snow. (The sketch's drifts
 // sat in its frame's corners; the map has no frame, and pinned to the bays' corners they floated over the streets
-// like clouds: the snow on the ground is the banks along the roofs' feet now, map.js snowRoof.)
+// like clouds: the snow's on the roofs alone now, map.js snowRoof.)
 export const TREE = '<svg class="hol-tree" viewBox="-17 -34 34 37" aria-hidden="true"><path d="M0 0L-12 0 0 -30 12 0Z" fill="#2f6b43"/><path d="M-8 -10L8 -10 0 -30Z" fill="#3b8152"/><circle cx="0" cy="-31" r="2.2" fill="#ffd166"/><circle cx="-4" cy="-6" r="1.4" fill="#e2453c"/><circle cx="5" cy="-14" r="1.4" fill="#6cb8ff"/><circle cx="-2" cy="-19" r="1.3" fill="#ffd166"/><path d="M-16 3C-15 -1 -10 -2 -6 -1C-3 -3 3 -3 6 -1C10 -2 15 -1 16 3Z" fill="#fff"/><path d="M-16 3C-15 -1 -10 -2 -6 -1C-3 -3 3 -3 6 -1C10 -2 15 -1 16 3" fill="none" stroke="#dfe5ee" stroke-width=".8"/></svg>';
 // The week before Christmas (from the 22nd), the same tree with three presents at its foot, sunk in its mound: a red
 // one on its left, a gold one at its foot, a blue one on its right, each tied with a white ribbon and a bow, big enough to tell for presents at the map's size. Drawn

@@ -1843,26 +1843,25 @@ a.side:active { background: var(--cr-hover); }
 .ds-ring { fill: var(--color-bg); stroke: var(--color-text); stroke-width: 2; }
 .ds-num { font: 800 10px/1 var(--font-heading); }
 .ds-bus { fill: var(--color-bg); stroke: var(--color-text); stroke-width: 2.5; pointer-events: none; }
-.ds-bus.live { fill: var(--color-accent-600); stroke: var(--color-bg); }
-.ds-busl .ds-bus { pointer-events: auto; cursor: pointer; }
-/* A bus off its timetable a pill with its minutes (strip.js nowDot): early violet, a little late an amber outline
+/* A bus out now, a little bus (strip.js busShape): on time blue, early violet, a little late an amber outline
    (ordinary running, quiet), 5 or more late red; in the key the same. */
-.ds-kp { display: inline-block; min-width: 22px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; text-align: center; line-height: 15px; font-size: 0.6875rem; font-weight: 800; color: #fff; }
-.ds-kp + .ds-kp { margin-left: -2px; }
-.ds-kp.early { background: var(--cr-early); }
-.ds-kp.late { background: var(--cr-late); }
-.ds-kp.behind { color: var(--cr-behind); background: var(--color-bg); box-shadow: inset 0 0 0 1.5px var(--cr-behind); }
-.ds-pill { stroke: var(--color-bg); stroke-width: 1.5; cursor: pointer; }
+.ds-kb { display: block; flex: none; }
+.ds-kb + .ds-kb { margin-left: -3px; }
+.ds-pill { stroke: var(--color-bg); stroke-width: 1.5; }
+.ds-busl .ds-pill { pointer-events: auto; cursor: pointer; }
+.ds-pill.ontime { fill: var(--color-accent-600); }
 .ds-pill.early { fill: var(--cr-early); }
 .ds-pill.late { fill: var(--cr-late); }
 .ds-pill.behind { fill: var(--color-bg); stroke: var(--cr-behind); stroke-width: 2; }
 .ds-pillt { font-size: 11px; font-weight: 800; fill: #fff; pointer-events: none; font-variant-numeric: tabular-nums; }
 .ds-pillt.behind { fill: var(--cr-behind); }
+.ds-win { fill: var(--color-bg); pointer-events: none; }
+.ds-win.behind { fill: var(--cr-behind); }
+.ds-wheel { fill: var(--color-text); stroke: var(--color-bg); pointer-events: none; }
 .ds-off { stroke: var(--cr-muted); stroke-width: 2; stroke-dasharray: 2 3; stroke-linecap: round; pointer-events: none; }
 .ds-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 2px 16px 8px; font-size: 0.8125rem; color: var(--cr-muted); }
 .ds-k { display: inline-flex; align-items: center; gap: 5px; }
 .ds-k i { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2.5px solid var(--color-text); background: var(--color-bg); }
-.ds-k i.live { border-color: var(--color-accent-600); background: var(--color-accent-600); }
 /* Which day the strip draws (hub.js dayKinds): a weekday, a Saturday, then each day ahead that runs otherwise. */
 .seg.ds-days { display: flex; width: fit-content; max-width: calc(100% - 32px); margin: 0 16px 8px; overflow-x: auto; scrollbar-width: none; }
 .seg.ds-days a { flex: none; }

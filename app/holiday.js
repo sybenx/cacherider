@@ -231,7 +231,9 @@ async function askSnow() {
     else on = relayDay() === day ? 'light' : false;
   }
   const root = document.documentElement;
+  const was = root.dataset.snowing || null;
   if (LEVELS.includes(on)) root.dataset.snowing = on; else delete root.dataset.snowing;
+  if ((root.dataset.snowing || null) !== was) window.dispatchEvent(new Event('snowchange'));   // the map's roofs
 }
 const looked = () => { if (!document.hidden && Date.now() - askedAt >= EVERY) askSnow(); };
 /** The asking started once, at the first draw: asked then and every 15 minutes after, out of sight nothing asked, and
