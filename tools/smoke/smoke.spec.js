@@ -2875,6 +2875,38 @@ test('Real snow any day of the year: a plain November day, over Thanksgiving\'s 
   expect(asked.relay).toBe(0);
 });
 
+test('Snowy roofs: every roof in town white on a day it snowed, faded in close up, kept through a theme change, gone on a clear day', PHONE, async ({ page }) => {
+  // Aaron, 14 Dec: 'there\'s snow on every building today with the snowy day. should we put snow on all our buildings?',
+  // then yes: on a snow day every roof white, faded in as the map zooms closer (zoomed out it speckled), at night a
+  // softer white; drawn just over the buildings; none on a clear day; on and off as the snow is found while open.
+  const { christmas: y } = await holidays(page), at = noon(y + '-11-10');
+  const DOWNTOWN = [-111.8344, 41.7355];
+  const roofs = z => page.evaluate(([z, c]) => new Promise(done => {
+    const m = window.__map; m.jumpTo({ center: c, zoom: z });
+    m.once('idle', () => done({ z: m.getZoom(), shown: m.getLayoutProperty('snow_roofs', 'visibility'), edge: m.getLayoutProperty('snow_roof_edges', 'visibility'), drawn: m.queryRenderedFeatures({ layers: ['snow_roofs'] }).length }));
+  }), [z, DOWNTOWN]);
+  await snowDay(page, at, obs(at, 30, 'snow', -2, 'light'), 'fail');
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.snowing)).toBe('light');
+  await page.waitForFunction(() => window.__map && window.__map.getLayer('snow_roofs'));
+  await expect.poll(() => roofs(16.5).then(r => r.shown + ' ' + r.edge)).toBe('visible visible');
+  expect((await roofs(16.5)).drawn, 'downtown\'s roofs white close up').toBeGreaterThan(20);
+  // none zoomed out: from 14.5, and clear there, full white by 16
+  expect(await page.evaluate(() => { const m = window.__map, l = m.getLayer('snow_roofs'); return [l.minzoom, JSON.stringify(m.getPaintProperty('snow_roofs', 'fill-opacity'))]; })).toEqual([14.5, '["interpolate",["linear"],["zoom"],14.5,0,16,0.95]']);
+  const order = () => page.evaluate(() => { const ids = window.__map.getStyle().layers.map(l => l.id), i = ids.indexOf('buildings'); return ids.slice(i, i + 3); });
+  expect(await order()).toEqual(['buildings', 'snow_roofs', 'snow_roof_edges']);
+  // the dark map built anew: the roofs still there, a softer white
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => page.evaluate(() => { const m = window.__map; return m.getLayer('snow_roofs') && m.getLayoutProperty('snow_roofs', 'visibility') + ' ' + m.getPaintProperty('snow_roofs', 'fill-color'); }), { timeout: 15_000 }).toBe('visible #e8eef5');
+  await page.emulateMedia({ colorScheme: 'light' });
+  // a clear day: none; snow found while the page is open: on at once
+  await snowDay(page, at, obs(at, 30, null, 2), 'fail');
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => document.documentElement.dataset.snowing)).toBeUndefined();
+  await expect.poll(() => roofs(16.5).then(r => r.shown)).toBe('none');
+  await page.evaluate(() => { document.documentElement.dataset.snowing = 'light'; window.dispatchEvent(new Event('snowchange')); });
+  expect((await roofs(16.5)).shown).toBe('visible');
+});
+
 test('Real snow: under the map\'s buttons, never a tap\'s, falling, and none with reduced motion', PHONE, async ({ page }) => {
   // Snowing, the flakes fall over the map, under its buttons, search and card: every point of the map under them still
   // the map's. With reduced motion they're not there.

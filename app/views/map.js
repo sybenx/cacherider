@@ -107,6 +107,26 @@ function lift(hex) {
 const dark = () => document.documentElement.dataset.theme === 'dark';   // always written, the device's look when the rider hasn't picked one (index.html)
 
 const QUIET = /^(roads_tunnels_|roads_bridges_\w+_casing$|roads_runway$|roads_taxiway$|roads_pier$|landuse_(runway|aerodrome|pier|beach|zoo|pedestrian)$|boundaries|places_(country|region)$|water_label_ocean$|earth_label_islands$|address_label$|roads_oneway$|pois$)/;
+/** On a day it has snowed in Logan (holiday.js's root data-snowing, there till midnight, as the flakes are), every
+ *  roof in town whited over: the buildings again, snow's white, with a sharp edge so roofs and the white streets of
+ *  the light map stay apart. Faded in from zoom 14.5 to 16, so the whole town stays calm and doesn't speckle; by
+ *  night a faint frost, its edge brighter (fuller, the roofs were grey blocks the shops' names were hard to read on). Hidden on other days ('snowchange' turns it on and off). */
+const snowVis = () => document.documentElement.dataset.snowing ? 'visible' : 'none';
+function snowRoofs(b, flavor) {
+  const night = flavor === 'dark', fade = (to) => ['interpolate', ['linear'], ['zoom'], 14.5, 0, 16, to];
+  const own = { source: b.source, 'source-layer': b['source-layer'], ...(b.filter && { filter: b.filter }), minzoom: 14.5, layout: { visibility: snowVis() } };
+  return [
+    { ...own, id: 'snow_roofs', type: 'fill', paint: { 'fill-color': night ? '#e8eef5' : '#ffffff', 'fill-opacity': fade(night ? 0.2 : 0.95) } },
+    { ...own, id: 'snow_roof_edges', type: 'line', paint: { 'line-color': night ? '#eef2f7' : '#b9c3d0', 'line-opacity': fade(night ? 0.6 : 1), 'line-width': ['interpolate', ['linear'], ['zoom'], 14.5, 0.4, 18, 1.2] } },
+  ];
+}
+// Found while the map is still loading (its style built before the answer came): put on once it's drawn.
+function showSnowRoofs() {
+  if (!map) return;
+  if (!ready) { map.once('idle', showSnowRoofs); return; }
+  for (const id of ['snow_roofs', 'snow_roof_edges']) if (map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== snowVis()) map.setLayoutProperty(id, 'visibility', snowVis());
+}
+window.addEventListener('snowchange', showSnowRoofs);
 function style(sat = true) {
   const flavor = dark() ? 'dark' : 'light';
   flavorName = flavor;
@@ -121,7 +141,7 @@ function style(sat = true) {
   // which was the gray on every step between the Center and the Map tab, however many tiles were built ahead.
   const paths = l => l.id === 'roads_other' ? { ...l, paint: { ...l.paint, 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 0.5, 20, 3], 'line-dasharray': ['step', ['zoom'], ['literal', [1, 0]], 17, ['literal', [2, 1.5]]] } } : l;
   const base = layers('protomaps', f, { lang: 'en' }).filter(l => !QUIET.test(l.id)).map(l => l.id === 'buildings' ? { ...l, minzoom: 12.5 } : paths(l))
-    .flatMap(l => [l, ...with500(l)]);
+    .flatMap(l => l.id === 'buildings' ? [l, ...snowRoofs(l, flavor)] : [l, ...with500(l)]);
   const st = {
     version: 8,
     // A paint change is there at once: MapLibre eased each over 300 ms, and the Center's washed streets coming back on
@@ -2552,7 +2572,7 @@ function northAgain(jump) {
 /** The basemap stepped back at the Center, so the bays read like a plan: the hall's footprint, the drives and paths,
  *  and 500 North (its band and its name) as they are; every other street, the parks, water, labels and all washed
  *  toward the paper. Each layer's own paint kept aside and put back on leaving. */
-const PAPER_KEEP = /^(background|earth|buildings|roads_minor_service(_casing)?|roads_other)$/;
+const PAPER_KEEP = /^(background|earth|buildings|snow_roofs|snow_roof_edges|roads_minor_service(_casing)?|roads_other)$/;
 /** 500 North's own copy of each road layer (its band, its name), always in the style and unseen until the Center
  *  washes the rest: a wash that picked 500 North out by name was a rule on each road's data, and changing such a rule
  *  rebuilds every street tile on screen, on the way in and on the way out, the phone's worker busy with that while
@@ -2643,7 +2663,7 @@ function hubSnow() {
 window.addEventListener('seasonchange', () => { if (map && ready) hubSnow(); });
 /** The Center's roofs whited over: its buildings within 45 m (the hall, the bays' canopies and shelters; not its
  *  neighbours), as the map has them once their tile's in, copied into a layer of their own just over the buildings,
- *  snow's white with a faint edge, as the sketch's island roof. No bank of snow round their feet: a blurred white edge
+ *  snow's white with a faint edge, as the sketch's island roof, over the town's snowy roofs (snowRoofs: softer by night). No bank of snow round their feet: a blurred white edge
  *  a few metres out, it read as a glow (Aaron, 14 Dec: 'not a fan of the blurry snow on the transit center'). */
 function snowRoof() {
   roofAsked = false;
@@ -2656,7 +2676,7 @@ function snowRoof() {
   };
   const fs = map.queryRenderedFeatures([[c.x - r, c.y - r], [c.x + r, c.y + r]], { layers: ['buildings'] }).filter(f => /Polygon/.test(f.geometry.type) && near(f));
   if (!fs.length) return;
-  const layers = map.getStyle().layers, i = layers.findIndex(l => l.id === 'buildings'), before = layers[i + 1] ? layers[i + 1].id : undefined;
+  const layers = map.getStyle().layers, i = layers.findIndex(l => l.id === 'snow_roof_edges'), before = layers[i + 1] ? layers[i + 1].id : undefined;
   map.addSource('hol-roof', { type: 'geojson', data: { type: 'FeatureCollection', features: fs.map(f => ({ type: 'Feature', properties: {}, geometry: f.geometry })) } });
   map.addLayer({ id: 'hol-roof', type: 'fill', source: 'hol-roof', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.95 } }, before);
   map.addLayer({ id: 'hol-roof-edge', type: 'line', source: 'hol-roof', paint: { 'line-color': '#e4e8ef', 'line-width': 1 } }, before);
