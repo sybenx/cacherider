@@ -2875,6 +2875,19 @@ test('Real snow any day of the year: a plain November day, over Thanksgiving\'s 
   expect(asked.relay).toBe(0);
 });
 
+test('The Transit Center named once on the Map tab, under its bays, not their street address at three of them', PHONE, async ({ page }) => {
+  // Aaron, 14 Dec: 'fix the triple stacked label at the transit center' (each bay a stop, all '150 East 500 North').
+  await open(page, '#/map');
+  await page.waitForFunction(() => window.__map && window.__map.getLayer('stop-labels'));
+  const named = () => page.evaluate(() => new Promise(done => {
+    const m = window.__map; m.jumpTo({ center: [-111.8309, 41.7406], zoom: 16.5 });
+    m.once('idle', () => done(m.queryRenderedFeatures({ layers: ['stop-labels'] }).map(f => f.properties.label).filter(Boolean).filter(t => /Transit Center|150 East 500 North/.test(t))));
+  }));
+  await expect.poll(named, { timeout: 15_000 }).toEqual(['Transit Center']);
+  // a stop's card still says where it is
+  expect(await page.evaluate(() => window.__map.querySourceFeatures('stops').filter(f => f.properties.name === '150 East 500 North').length)).toBeGreaterThan(5);
+});
+
 test('Snowy roofs: every roof in town white on a day it snowed, faded in close up, kept through a theme change, gone on a clear day', PHONE, async ({ page }) => {
   // Aaron, 14 Dec: 'there\'s snow on every building today with the snowy day. should we put snow on all our buildings?',
   // then yes: on a snow day every roof white, faded in as the map zooms closer (zoomed out it speckled), at night a

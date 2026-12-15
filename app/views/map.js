@@ -240,7 +240,7 @@ function style(sat = true) {
       // A stop under the pointer in the panel (a row of the home page's lists): ringed, as a picked stop is, lighter.
       { id: 'stop-hover', type: 'circle', source: 'stops', filter: ['==', ['get', 'id'], ''], paint: { 'circle-radius': 10, 'circle-opacity': 0, 'circle-stroke-color': flavor === 'dark' ? '#94bce3' : '#5980a6', 'circle-stroke-width': 2.5 } },
       { id: 'stop-selected', type: 'circle', source: 'stops', filter: ['==', ['get', 'id'], ''], paint: { 'circle-radius': 11, 'circle-color': ['get', col], 'circle-stroke-color': flavor === 'dark' ? '#94bce3' : '#5980a6', 'circle-stroke-width': 3 } },
-      { id: 'stop-labels', type: 'symbol', source: 'stops', minzoom: 15, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': flavor === 'dark' ? '#eef0f2' : '#1d1f20', 'text-halo-color': flavor === 'dark' ? '#101214' : '#f2f2f3', 'text-halo-width': 1.2 } },
+      { id: 'stop-labels', type: 'symbol', source: 'stops', minzoom: 15, layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Medium'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': flavor === 'dark' ? '#eef0f2' : '#1d1f20', 'text-halo-color': flavor === 'dark' ? '#101214' : '#f2f2f3', 'text-halo-width': 1.2 } },
     ],
   };
   // The places search knows (the pamphlet's, OpenStreetMap's), their names only, quiet, from the streets in: what's
@@ -264,16 +264,20 @@ function style(sat = true) {
 function closedOf(s, i, ymd) {
   return { closed: !!s.out || !!(A.byStop[s.id] && stopAlerts(i, ymd).length) };   // out of the timetable (data.js): closed, notice or not
 }
+/** The Center's bays are a stop each, all named for its street address: on the map one name, the Center's, under
+ *  its southmost bay (under the clump), not '150 East 500 North' at three of them (14 Dec). */
+const hubLabelStop = () => D.stops.reduce((m, s) => s.hub && (!m || s.lat < m.lat) ? s : m, null);
 function stopsGeo() {
   const c0 = now(), ymd = c0.ymd;
   const { stops: done, wears } = doneToday();
   const off = offSeason(c0);
+  const south = hubLabelStop();
   return { type: 'FeatureCollection', features: D.stops.flatMap((s, i) => {
     // a route out of season (data.js) not one of its routes, nor its colour; a stop of such routes alone not drawn
     const routes = off.size ? s.routes.filter(ri => !off.has(ri)) : s.routes;
     if (!routes.length && s.routes.length) return [];
     const w = wears.get(i), raw = '#' + route(w && w[0] === 'c' ? w[1] : routes[0]).color;
-    const c = w && w[0] === 'u' ? uline(w[1]) : sinkLine(raw), dc = w && w[0] === 'u' ? uline(w[1]) : lift(raw); return [{ type: 'Feature', id: +s.id, properties: { id: s.id, name: s.name, by: s.hub ? '' : s.by || '', routes, color: c, dcolor: dc, gone: faded(c, false), dgone: faded(dc, true), done: done.has(i), ...closedOf(s, i, ymd) }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } }]; }) };
+    const c = w && w[0] === 'u' ? uline(w[1]) : sinkLine(raw), dc = w && w[0] === 'u' ? uline(w[1]) : lift(raw); return [{ type: 'Feature', id: +s.id, properties: { id: s.id, name: s.name, label: !s.hub ? s.name : s === south ? D.hub.name : '', by: s.hub ? '' : s.by || '', routes, color: c, dcolor: dc, gone: faded(c, false), dgone: faded(dc, true), done: done.has(i), ...closedOf(s, i, ymd) }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } }]; }) };
 }
 /** A stop's fill and edge: a closed one a ring; its route's colour when a route's in
  *  view; else its first route's, faded at the town's zoom once its last bus has been, as the lines are. */
@@ -2436,7 +2440,7 @@ function applySelection() {
   const heardOn = hiLines.length > 0 || focusRoute !== undefined;
   if (heardOn !== labelsHeard) {
     labelsHeard = heardOn;
-    map.setLayoutProperty('stop-labels', 'text-field', heardOn ? ['case', ['!=', ['get', 'by'], ''], ['format', ['get', 'by'], {}, '\n', {}, ['get', 'name'], { 'font-scale': 0.85, 'text-color': dark() ? '#9a9ca0' : '#6b6c70' }], ['get', 'name']] : ['get', 'name']);
+    map.setLayoutProperty('stop-labels', 'text-field', heardOn ? ['case', ['!=', ['get', 'by'], ''], ['format', ['get', 'by'], {}, '\n', {}, ['get', 'label'], { 'font-scale': 0.85, 'text-color': dark() ? '#9a9ca0' : '#6b6c70' }], ['get', 'label']] : ['get', 'label']);
   }
   // Asked for a spot, the map's places are named from further out: they're what a rider picks by.
   const placeZ = asking ? 13 : 15;
