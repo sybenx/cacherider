@@ -2489,7 +2489,7 @@ async function tgCard(page, t, said) {
     await expect(card.locator('.holcard-back span')).toHaveText(back.words);
     await expect(card.locator('.holcard-back b')).toHaveText(back.time);
     await expect(page.locator('.holcard')).toHaveCount(1);
-    await expect(page.locator('.callout, .tcl-note').filter({ hasText: 'No buses today' })).toHaveCount(0);
+    await expect(page.locator('.callout, .tcl-note').filter({ hasText: 'No buses today', visible: true })).toHaveCount(0);   // (home's, kept under the page, isn't seen)
   }
 }
 
@@ -2945,7 +2945,7 @@ test('Christmas Day: its card at a stop and at the Center, back at the timetable
     await expect(card.locator('.holcard-back span')).toHaveText(back.words);
     await expect(card.locator('.holcard-back b')).toHaveText(back.time);
     await expect(page.locator('.holcard')).toHaveCount(1);
-    await expect(page.locator('.callout, .tcl-note').filter({ hasText: 'No buses today' })).toHaveCount(0);
+    await expect(page.locator('.callout, .tcl-note').filter({ hasText: 'No buses today', visible: true })).toHaveCount(0);   // (home's, kept under the page, isn't seen)
   }
   // the day it's back the timetable's next day with buses, by its calendars (as the Center's first pulse is found)
   const back = await page.evaluate(async () => { const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now(); let k = 1; while (k < 14 && !d.agencyRuns(t.dayFrom(c.ymd, k).ymd)) k++; return t.dayName(t.dayFrom(c.ymd, k).ymd); });
@@ -3354,7 +3354,7 @@ test('stop: its page, a route badge, a run, saved and unsaved', PHONE, async ({ 
     await expect(save).toHaveText(on ? 'Saved' : 'Save');
     expect(await kept()).toEqual(on ? [id] : []);
     await go(page, '#/');
-    await expect(page.locator(on ? '.hero .savedmark' : '.land-hint').filter({ visible: true })).toBeVisible();
+    await expect(page.locator(on ? '.hero .savedmark' : '.land-top').filter({ visible: true }).first()).toBeVisible();
     await expect(page.locator('.hero .savedmark')).toHaveCount(on ? 1 : 0);
     await go(page, '#/stop/' + id);
   }
