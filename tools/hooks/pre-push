@@ -18,7 +18,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   [ -z "$local_sha" ] && continue
   lines=$((lines + 1))
   case "$local_sha" in 0000000000000000000000000000000000000000) continue ;; esac   # a branch deleted: nothing to test
-  case "$remote_sha" in 0000000000000000000000000000000000000000) range="$local_sha" ;; *) range="$remote_sha..$local_sha" ;; esac
+  # What's going up: since the remote's own tip; for a branch it hasn't got (or a tip not fetched here), since the branch
+  # left main. The branch's commit alone was diffed against the files on disk, the same once committed, so a new branch
+  # changing the app went up untested (18 Dec 2026). No main to go by: everything in it (git's empty tree).
+  base="$remote_sha"
+  git -C "$root" cat-file -e "$base^{commit}" 2>/dev/null || base="$(git -C "$root" merge-base refs/remotes/origin/main "$local_sha" 2>/dev/null || git -C "$root" hash-object -t tree /dev/null)"
+  range="$base..$local_sha"
   hits="$(git -C "$root" diff --name-only $range 2>/dev/null | grep -E '^(app/|css/|data/|vendor/|tiles/|index\.html$|sw\.js$|manifest\.webmanifest$)' | head -5 | tr '\n' ' ')"
   [ -n "$hits" ] && { touched=1; echo "Smoke test: this push touches $hits"; }
   # The worker's VERSION is what tells an installed app there's a new one: a push changing the app's own files without
