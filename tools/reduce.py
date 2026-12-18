@@ -377,6 +377,8 @@ feed = (table('feed_info.txt', required=False) or [{}])[0]
 # trips done by the hour given ('treat 7 PM like 9 PM ordinarily is', Aaron, 24 Nov 2026, of Christmas Eve), give or
 # take: a trip leaving before it and in by half an hour after it runs (all clock-outs by 7:30 that night). Each of the
 # day's calendars is swapped, for that date alone, for a copy holding just those trips ('<id>~<date>').
+# With them go the bus's links between them (next_trip, buses): without, the day's views guessed which bus ran what, and
+# Route 16's first bus, in at USU at 6:55 AM, was drawn leaving Preston at 7:00.
 short_days = {}
 _start, _end = {}, {}
 for per in times.values():
@@ -401,6 +403,11 @@ for name, rule, hhmm in H.get('short_days', []):
                     if sv['id'] in per:
                         rows = [r for r in per[sv['id']] if keep(r[4])]
                         if rows: per[nid] = rows
+                linked = {x: y for x, y in next_trip.get(sv['id'], {}).items() if keep(int(x)) and keep(y)}
+                if linked: next_trip[nid] = linked
+                fams = {k: [ts for ts in ([t for t in ts if keep(t)] for ts in bl) if ts] for k, bl in buses.get(sv['id'], {}).items()}
+                fams = {k: bl for k, bl in fams.items() if len(bl) > 1}
+                if fams: buses[nid] = fams
                 services.append({'id': nid, 'days': [0] * 7, 'start': d, 'end': d, 'desc': sv['desc'] + ', ' + name})
                 exceptions += [[d, sv['id'], 2], [d, nid, 1]]
     except Exception as e:
