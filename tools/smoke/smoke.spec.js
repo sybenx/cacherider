@@ -3106,15 +3106,20 @@ test('home: the Center\'s line has the day\'s first bus out at night and before 
 test('a new timetable is announced, never a day that ends early; at a stop only where its times change', PHONE, async ({ page }) => {
   // Christmas Eve's early close is a service of its own, one day long: home said 'New timetable starts Thu 24 Dec' of
   // it. Then a real one staged, the weekday's calendar ending and another starting the Monday after that day: five
-  // minutes later all day, then the same times (Christmas Day, empty, and the Eve, short, no change of timetable).
+  // minutes later all day, then so everywhere but this stop (Christmas Day, empty, and the Eve, short, no change of
+  // timetable), then the same times at every stop: a calendar cut at a holiday, as Connect's feed was in December 2026,
+  // is no new timetable, at home or at a stop. The feed's own cuts are joined up first, its weekdays one calendar.
   await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
   let stage = null;
   await page.route(/\/data\/cvtd\.json/, async r => {
     const res = await r.fetch(), j = await res.json();
     if (stage) {
       const sv = j.services.find(s => s.days[0] && !j.routes.some(x => x.op && x.op.service === s.id)), id = sv.id + 'new';
-      j.services.push({ ...sv, id, start: stage.start }); sv.end = stage.before;
-      for (const per of Object.values(j.times)) if (per[sv.id]) per[id] = per[sv.id].map(x => [x[0] + stage.later, ...x.slice(1)]);
+      j.services = j.services.filter(s => s === sv || !s.days[0] || j.routes.some(x => x.op && x.op.service === s.id));
+      for (const d of Object.keys(j.holidays || {})) if (!j.exceptions.some(x => x[0] === d && x[1] === sv.id)) j.exceptions.push([d, sv.id, 2]);
+      j.services.push({ ...sv, id, start: stage.start, end: '20991231' }); sv.end = stage.before;
+      const same = j.stops.findIndex(s => s.id === stage.same);
+      for (const [si, per] of Object.entries(j.times)) if (per[sv.id]) per[id] = per[sv.id].map(x => [x[0] + (+si === same ? 0 : stage.later), ...x.slice(1)]);
       for (const [d, s, type] of j.exceptions.slice()) if (s === sv.id && d >= stage.start) j.exceptions.push([d, id, type]);
     }
     await r.fulfill({ response: res, json: j });
@@ -3136,13 +3141,14 @@ test('a new timetable is announced, never a day that ends early; at a stop only 
   await expect(note).toHaveCount(0);
   await atStop();
   await expect(note).toHaveCount(0);
-  for (const later of [5, 0]) {
-    stage = { start: pick.start, before: pick.before, later };
+  for (const [later, same, home, here] of [[5, null, 1, 1], [5, pick.stop, 1, 0], [0, null, 0, 0]]) {
+    stage = { start: pick.start, before: pick.before, later, same };
     await go(page, '#/');
     await homeAt(page, pick.on, '12:00');
-    await expect(note).toHaveText('New timetable starts ' + pick.says);
+    await expect(note).toHaveCount(home);
+    if (home) await expect(note).toHaveText('New timetable starts ' + pick.says);
     await atStop();
-    await expect(note).toHaveCount(later ? 1 : 0);
+    await expect(note).toHaveCount(here);
   }
 });
 

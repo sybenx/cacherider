@@ -954,15 +954,38 @@ export function today(si, clockNow = now()) {
   return { all, left, last: all.length ? all[all.length - 1] : null, systemRuns: agencyRuns(clockNow.ymd) };
 }
 
-/** The next day a new timetable starts, within 45 days: the "new timetable" notice. A service of one day alone (its
- *  start its end: Christmas Eve's early close, tools/reduce.py short_days) is that day's, not a timetable to come: home
- *  said 'New timetable starts Thu 24 Dec' of it for weeks. */
+/** The agency's whole timetable on a day, as one string to compare by: every stop's times and routes, whichever
+ *  calendars they're in. By the calendars on that day, each lot read once. */
+const daySigs = new Map();
+function daySig(ymd) {
+  opServices ??= new Set(D.routes.filter(r => r.op).map(r => r.op.service));
+  const ids = [...servicesOn(ymd)].filter(id => !opServices.has(id)).sort(), k = ids.join();
+  if (!daySigs.has(k)) daySigs.set(k, Object.entries(D.times).map(([si, per]) => si + '=' + ids.flatMap(id => (per[id] || []).map(t => t[0] + ':' + t[1] + ':' + t[3])).sort().join()).join(';'));
+  return daySigs.get(k);
+}
+/** The next day a new timetable starts, within 45 days: the "new timetable" notice. Only where the times change: a
+ *  calendar starting isn't enough. Connect's feed cut its own at the holidays (24 to 25 Dec, 26 to 30, 31 to 1 Jan, then
+ *  on), the same times in each, and home said 'New timetable starts Thu 24 Dec'. So the calendar's first two weeks of
+ *  ordinary days (no holiday, nor one that ends early) against the same weekday last before it. A service of one day
+ *  alone is that day's. The feed's first calendar has nothing before it: new as it stands. */
 export function newTimetable(clockNow = now()) {
-  let best = null;
-  for (const s of D.services) {
-    if (s.start !== s.end && s.start > clockNow.ymd && dayDiff(clockNow.ymd, s.start) <= 45 && (!best || s.start < best)) best = s.start;
+  opServices ??= new Set(D.routes.filter(r => r.op).map(r => r.op.service));
+  const odd = ymd => !!holidayOn(ymd) || !!(D.short && D.short[ymd]);
+  const own = D.services.filter(s => s.start !== s.end && !opServices.has(s.id));
+  const first = own.reduce((m, s) => !m || s.start < m ? s.start : m, null);
+  const starts = [...new Set(own.map(s => s.start))].filter(d => d > clockNow.ymd && dayDiff(clockNow.ymd, d) <= 45).sort();
+  for (const start of starts) {
+    const ids = new Set(own.filter(s => s.start === start).map(s => s.id));
+    for (let k = 0; k < 14; k++) {
+      const is = dayFrom(start, k).ymd;
+      if (odd(is) || ![...servicesOn(is)].some(id => ids.has(id))) continue;
+      if (start === first) return start;
+      let was = dayFrom(is, -7).ymd;
+      while (was >= first && (was >= start || odd(was))) was = dayFrom(was, -7).ymd;
+      if (was >= first && daySig(is) !== daySig(was)) return start;
+    }
   }
-  return best;
+  return null;
 }
 
 /** Whether a stop's own departures differ under the timetable starting `start`: each weekday's first week on it
