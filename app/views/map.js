@@ -626,7 +626,7 @@ function trimWalk(f, best, from, to, closed) {
  *  to the bus. */
 const stretchCuts = new Map();   // 'route:from:to' → its cuts
 function passedSegments(fc) {
-  const done = [], gaps = {};
+  const done = [], gaps = {}, met = {};   // met: each shape's cuts, with the stops they're between
   for (const [ri, a, b, at, f] of doneToday().stretches) {
     const k = ri + ':' + a + ':' + b;
     if (!stretchCuts.has(k)) {   // a stretch's shape never changes: cut once
@@ -646,7 +646,17 @@ function passedSegments(fc) {
       }
       done.push({ type: 'Feature', properties: cut.props, geometry: { type: 'LineString', coordinates: coords } });
       (gaps[cut.shape] ||= []).push([cut.s0, s1]);
+      (met[cut.shape] ||= []).push({ a, b, s0: cut.s0, s1, whole: f === undefined, props: cut.props });
     }
+  }
+  // A cut begins and ends at the line's points near its stops, up to sixty metres short of them (cutShape): passed on
+  // both sides of a stop, the bit of line at it is too. Left in colour, it was a dash at every stop of a faded road,
+  // under the stop's dot till the map's zoomed out past the dots.
+  for (const f of fc.features) for (const x of met[f.properties.shape] || []) {
+    const next = x.whole && met[f.properties.shape].find(y => y.a === x.b && y.s0 > x.s1 && y.s0 - x.s1 <= 130);
+    if (!next) continue;
+    done.push({ type: 'Feature', properties: x.props, geometry: { type: 'LineString', coordinates: slice(f.geometry.coordinates.map((p, k) => [f._cum[k], p]), x.s1, next.s0) } });
+    gaps[f.properties.shape].push([x.s1, next.s0]);
   }
   return { done, gaps };
 }

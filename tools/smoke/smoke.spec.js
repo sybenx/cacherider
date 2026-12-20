@@ -1343,6 +1343,26 @@ for (const [day, want] of [['a Saturday', 6], ['a weekday', 2]]) test('the map\'
   for (const x of r) { expect(x.early, `Route ${x.route}: faded before its half run leaves`).toEqual([]); expect(x.left, `Route ${x.route}: in colour after its half run is by`).toEqual([]); }
 });
 
+test('the map\'s lines: a road the last bus has been by faded whole, no dash of colour left at its stops', PHONE, async ({ page }) => {
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());   // by the timetable
+  await page.clock.setFixedTime(new Date('2026-12-19T18:32:00-07:00'));   // a Saturday's half runs just out
+  await open(page, '#/map');
+  await mapReady(page);
+  await expect.poll(() => page.evaluate(() => { const s = window.__map && window.__map.getStyle().sources.lines; return s ? s.data.features.filter(f => f.properties.done).length : 0; })).toBeGreaterThan(0);
+  const dashes = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), out = [];
+    for (const f of window.__map.getStyle().sources.lines.data.features) {
+      const c = f.geometry.coordinates;
+      if (f.properties.done || d.distance(c[0][1], c[0][0], d.D.hub.lat, d.D.hub.lon) < 400) continue;   // a line's ends at the Center, under its marks
+      let L = 0;
+      for (let i = 1; i < c.length; i++) L += d.distance(c[i - 1][1], c[i - 1][0], c[i][1], c[i][0]);
+      if (L < 130) out.push(d.D.routes[f.properties.route].short + ' ' + c[0] + ' ' + Math.round(L) + ' m');
+    }
+    return out;
+  });
+  expect(dashes).toEqual([]);
+});
+
 test('search: where people live, an apartment complex and a dorm by name', WIDE, async ({ page }) => {
   await open(page);
   const r = await page.evaluate(async () => {
