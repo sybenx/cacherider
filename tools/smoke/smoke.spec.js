@@ -1397,7 +1397,7 @@ test('the Center: a departure still listed past its minute, its bus on its trip 
   expect(r).toEqual(['gone', 'leaving', 'gone']);
 });
 
-test('the Center: a group NOW in its minute; gone by with one late route still in, the next group\'s; most of it still in, up and counting how late', WIDE, async ({ page }) => {
+test('the Center: a group NOW in its minute; gone by with one late route still in, the next group\'s; most of it still in, up and counting how late', async ({ page }) => {
   // 8:03 AM, 16 Oct: Route 12's bus in late for the 8:00, the other nine gone at 8:00 and out on their runs. The board
   // stayed at 8:00, 0:00, every other bay's bus 20 min out (coming in for the 8:30), until 12 pulled out at 8:06; and a
   // group's clock sat at 0:00 for minutes. Made up from the timetable: a group with a group 30 min after it, the clock
@@ -1455,6 +1455,9 @@ test('the Center: a group NOW in its minute; gone by with one late route still i
   // a tap opens it, a row each, every one Here; and it folds again
   await all.click();
   await expect(grp(late.now).locator('.tcl-row .tcl-st.here')).toHaveCount(pick.runs.length);
+  // its rows under its time, the group's whole width (a phone's card laid them beside it, squeezed: its .open rule)
+  const [gw, rw] = await grp(late.now).evaluate(g => [g.clientWidth, g.querySelector('.tcl-rows').offsetWidth]);
+  expect(rw).toBe(gw);
   await grp(late.now).locator('.tcl-fold').click();
   await expect(grp(late.now).locator('.tcl-all')).toBeVisible();
   // 3½ min on, one route still in, late; the rest gone, their bays dropped from the feed (each still 'leaving now' for
@@ -1470,6 +1473,50 @@ test('the Center: a group NOW in its minute; gone by with one late route still i
   await expect(lateRow.locator('.tcl-st')).toHaveText('Here');
   await expect(page.locator('.tcl-grp').filter({ visible: true }).filter({ has: lateRow }).locator('.tcl-grp-h b small')).toHaveText('about');
   await expect(grp(late.now)).toHaveCount(0);   // the group's minute gone by: none left at it
+});
+
+test('the Center: a route whose bus goes on as another says which and when; the other not \'Here\' before the bus is out on the first', PHONE, async ({ page }) => {
+  // 3:06 PM, Sat 19 Dec: the 3:30 5 and the 4:00 2 both '16 min away', the one bus, which goes out as the 5 before it's
+  // the 2. A day whose buses swap routes at the Center (a Saturday): the bus in at its bay 5 min before the first of two
+  // runs, then 6 min out on it.
+  const relay = { T: 0, feed: null, alerts: () => [] };
+  await stageRelay(page, relay);
+  await open(page);
+  const pick = await onBusDay(page, () => page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    for (const b of d.D.hub.bays) for (const x of d.timesOn(b.stop, c.ymd)) {
+      const n = d.nextTrip(x.trip, c.ymd), r = n === undefined ? null : d.tripRoute(n), st = d.tripStops(x.trip);
+      if (!r || x.min < 660 || st[0][1] !== b.stop || d.familyKey(r.r) === d.familyKey(x.r) || !d.staysOn(x.trip, n) || d.tripStops(n)[0][0] - x.min > 45) continue;
+      const pts = ti => { const e = d.tripEnd(ti); return [...d.tripStops(ti), ...(e ? [[e.min, e.si]] : [])].map(([m, si]) => [m, d.D.stops[si].id, d.D.stops[si].lat, d.D.stops[si].lon]); };
+      return { at: Date.now() + ((x.min - c.min) * 60 - c.sec) * 1000, start: x.min, runs: [x.trip, n].map(ti => ({ id: d.D.trips[ti], pts: pts(ti) })), k: d.familyKey(x.r), k2: d.familyKey(r.r), t2: t.clock(d.tripStops(n)[0][0]).h };
+    }
+    return null;
+  }));
+  test.skip(!pick, 'no bus swapping routes at the Center this week');
+  const feedAt = min => {   // `min` after the first run's minute
+    const T = Math.floor(pick.at / 1000) + min * 60, base = Math.floor(pick.at / 1000) - pick.start * 60, [a, b] = pick.runs;
+    const k = min < 0 ? 0 : a.pts.findIndex(([m]) => m > pick.start + min), at = a.pts[k];
+    const stops = (r, from) => r.pts.map(([m, sid], i) => [sid, i, base + m * 60, 0]).slice(from);
+    return { t: T, now: T, buses: [{ id: '9201', label: '9201', trip: a.id, lat: at[2], lon: at[3], bearing: 0, speed: min < 0 ? 0 : 8, ts: T }],
+      trips: { [a.id]: { v: '9201', ts: T, s: stops(a, k) }, [b.id]: { v: '9201', ts: T, s: stops(b, 0) } } };
+  };
+  const at = async min => { relay.feed = feedAt(min); relay.T = relay.feed.t; await page.clock.setFixedTime(new Date(pick.at + min * 60_000)); };
+  const word = k => page.locator(`.tcl-row[data-k="${k}"]`).filter({ visible: true }).first().locator('.tcl-st');
+  await at(-5);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  await go(page, '#/hub');
+  await polled(page, relay.T);
+  await expect(word(pick.k)).toHaveText('Here');
+  await expect(word(pick.k2)).toHaveText('Scheduled');
+  const hint = page.locator(`.tcl-row[data-k="${pick.k}"]`).filter({ visible: true }).first().locator('.tcl-swap');
+  await expect(hint).toHaveText(`becomes ${pick.k2} at ${pick.t2}`);   // what its bus goes on as, and when
+  await go(page, '#/hub/' + pick.k2);   // its card: no minutes away either
+  await expect(page.locator('.tc-where').filter({ visible: true })).toContainText('Scheduled');
+  await go(page, '#/hub');
+  await at(6);
+  await polled(page, relay.T);
+  await expect(word(pick.k2)).toHaveText(/^\d+ min away$/, { timeout: 20_000 });
 });
 
 test('the Center\'s compass: north up and south up, one to the other', PHONE, async ({ page }) => {

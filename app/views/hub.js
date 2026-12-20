@@ -1,7 +1,7 @@
 // The Transit Center as a board: the next time the numbered routes leave together and which of their buses are
 // in, the two loops, and every departure in the next hour. The bays are the map's: at high zoom on the Center each
 // bay's stop wears its route's badge with where its bus is (bays() below), and a tap on one picks that route here.
-import { D, A, nextPulse, nextFromHub, servicesOn, distance, timesOn, lastTripOn, tripEnd, opOf, familyKey, closedRoutes, lastRun, offDayWords, keptOn, agencyRuns, holidayOn, busOf } from '../data.js';
+import { D, A, nextPulse, nextFromHub, servicesOn, distance, timesOn, lastTripOn, tripEnd, opOf, familyKey, closedRoutes, lastRun, offDayWords, keptOn, agencyRuns, holidayOn, busOf, prevTrip, nextTrip, staysOn, tripStops, tripRoute } from '../data.js';
 import { relative, dayName, clock, now, dayFrom, clockText, clockShort, minsTo, isGone, fmtDay, howOften, clockAnd } from '../time.js';
 import { html, esc, icon, badge, routeName, time, corners, schedOf, lastTag, routeBadgeLink, headsign, liveWord, wasLine, detourNotice, daysOffNote, cancelledRow, routeNames, lively, moved, busName, busCode } from '../ui.js';
 import { dayCard } from '../holiday.js';
@@ -384,10 +384,37 @@ function dayBody(clockNow, on) {
   // No detour notice here: the board says it (one place a fact), and on a phone it took the strip's room.
   return html`${row}${pick.note ? html`<p class="ds-note">${pick.note}</p>` : ''}${s || html`<div class="tcl-note"><b>No buses</b></div>`}`;
 }
+/** Whether one bus runs two trips on, `a` then `b`, as two routes: a Saturday's buses run two turn about (2 and 5, 3 and
+ *  8, 6 and 7, 9 and 1). Not where the feed has two different buses on the two. */
+function swaps(a, b, day) {
+  const ra = tripRoute(a), rb = tripRoute(b);
+  if (!ra || !rb || familyKey(ra.r) === familyKey(rb.r) || !staysOn(a, b)) return false;
+  const [va, vb] = [a, b].map(ti => { const u = day !== 0 || rtStale() ? null : rt.trips[D.trips[ti]]; return u && u.v; });
+  return !(va && vb && va !== vb);
+}
+/** Whether a departure's bus has still to leave the Center on another route's run first: where it is then isn't how far
+ *  it is from this one. At 3:06 on 19 Dec the 4:00 2 was '16 min away', its bus in at 3:22 to go out as the 3:30 5; at
+ *  3:55 the 4:30 5 was 'Here', its bus about to leave as the 2. */
+function runFirst(t) {
+  const p = t && t.day === 0 && t.trip !== undefined && !t.cancelled ? prevTrip(t.trip, t.ymd) : undefined;
+  if (p === undefined || !swaps(p, t.trip, 0)) return false;
+  const [, si] = tripStops(p)[0], x = D.stops[si].hub && timesOn(si, t.ymd).find(y => y.trip === p);
+  if (!x) return false;
+  const run = lively({ ...x, day: 0, ymd: t.ymd });
+  return !run.cancelled && !isGone(run, now());
+}
+/** 'becomes 5 at 5:30', its badge tiny, under a departure whose bus goes on as another route (Aaron, 19 Dec: 'a little
+ *  tiny hint line with a tiny route badge below each of the routes that switch'): All day's word for it. The badge first
+ *  ('5 after this run', 'same bus as 5') read as another bus leaving next. None on its bus's last run. */
+function swapHint(t) {
+  const n = t.trip === undefined || t.cancelled ? undefined : nextTrip(t.trip, t.ymd);
+  return n !== undefined && swaps(t.trip, n, t.day) ? html`<span class="tcl-swap">becomes ${badge(tripRoute(n).r, 20)} at ${clock(tripStops(n)[0][0]).h}</span>` : '';
+}
 /** Where a route's next bus is, in a few words: Here, N min away, or why there's no telling. A not-reporting route and
  *  one whose bus isn't out yet are both 'No live position': the feed can't be told apart on them yet (2026-10-27, to be
  *  looked at again with real data: does GMV report a bus before its first trip?). */
 function whereWord(s) {
+  if (runFirst(s.dep)) return { cls: 'quiet', w: 'Scheduled' };   // its bus has another route's run to do first
   if (rtStale()) return { cls: 'quiet', w: '' };   // the feed's not in, or quiet: the footnote says so, once
   if (s.op) return { cls: 'quiet', w: 'No live position' };   // another operator's: no feed has its buses
   if (s.eta === 0) return { cls: 'here', w: 'Here' };
@@ -490,7 +517,7 @@ function boardBody(st, clockNow) {
     const k = familyKey(t.r);
     // Wrapped where it's too much for one line: on a small phone a last run's tag beside 'bus 12(2)' cut where it goes
     // ('to Hy…'), so the tag goes under.
-    return html`<a class="tcl-row${litMap && litMap.keys.includes(k) ? ' hov' : ''}" data-k="${k}" href="${href}">${badge(t.r, 26)}<span class="tcl-to" style="flex-wrap:wrap"><span class="tcl-hs">${headsign(t)}</span>${busTag(t, id)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
+    return html`<a class="tcl-row${litMap && litMap.keys.includes(k) ? ' hov' : ''}" data-k="${k}" href="${href}">${badge(t.r, 26)}<span class="tcl-to" style="flex-wrap:wrap"><span class="tcl-hs">${headsign(t)}</span>${busTag(t, id)}${lastTag(t)}</span><span class="tcl-st ${ww.cls}">${ww.w}</span>${swapHint(t)}${late(t) ? html`<span class="tcl-late">Late · due ${clock(schedOf(t)).h}</span>` : ''}</a>`;
   };
   const out = groups.map(({ g, t, rows: rs }) => {
     // How long till it goes, by the one clock (time.js): from the minute's start, 'leaving now' at its minute and past it
