@@ -4073,6 +4073,21 @@ test('directions, no stop a walk off the place: the nearest a bus gets you, one 
   await expect(page).toHaveURL(new RegExp(href + '$'));
 });
 
+test('directions, no stop a walk off the place, on a Saturday night: Monday\'s buses, not \'No bus goes there\'', PHONE, async ({ page }) => {
+  // 6:56 PM, Sat 19 Dec: Saturday's last bus gone and none on Sunday, the two days looked at had no way, and the page
+  // said no bus goes there, to the place and from it.
+  await open(page);
+  const id = await someStop(page);
+  const sat = new Date(); sat.setDate(sat.getDate() + (6 - sat.getDay())); sat.setHours(23, 0, 0, 0);
+  await page.clock.setFixedTime(sat);
+  for (const way of ['#/go/@41.73000,-111.95000:West%20of%20Logan/' + id, '#/go/' + id + '/at/41.73000,-111.95000/West%20of%20Logan']) {
+    await go(page, way);
+    await page.reload();
+    const row = page.locator('.farstarts a.row').filter({ visible: true }).first();
+    await expect(row).toContainText(/leaves \w+day \d/);
+  }
+});
+
 test('directions arriving by a time: the shuttle among the ways, said as the shuttle is', PHONE, async ({ page }) => {
   // The Aztec Building's chapel to the Institute of Religion, by 7 PM on a weekday to come: the Evening Express (to
   // 10 PM), its longest wait counted, one of the ways (walks timed flat, the Blue Loop and a walk up the bench leaves

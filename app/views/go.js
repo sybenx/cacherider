@@ -413,7 +413,7 @@ function farStarts(o, e, to) {
   if (!farKept.has(k)) { if (farKept.size > 8) farKept.clear(); farKept.set(k, farStarts0(o, e, to)); }
   return farKept.get(k);
 }
-function farStarts0(o, e, to) {
+function farStarts0(o, e, to, days = 2) {
   const near = D.stops.map((s, si) => ({ s, si, d: distance(o.lat, o.lon, s.lat, s.lon) })).filter(x => !x.s.out && !x.s.hub).sort((a, b) => a.d - b.d);
   if (!near.length || near[0].d <= WALK_REACH) return null;
   // The nearest stop of each set of routes (a town's stops are mostly the same routes; one each is enough).
@@ -425,7 +425,7 @@ function farStarts0(o, e, to) {
     // From when the rider could be there: miles off, by car (the roads a third longer than the crow flies, 45 mph, five
     // minutes to park). A bus at 3:47 was listed from eight miles off at 3:42, there to be missed.
     const drive = driveMins(x.d), c = { ...c0, min: Math.min(c0.min + drive, 1439) };
-    const p = (journeys({ si: x.si }, e.dest, c, 2).plans || [])[0];
+    const p = (journeys({ si: x.si }, e.dest, c, days).plans || [])[0];
     if (!p) continue;
     const ride = p.legs.find(l => l.kind === 'ride');
     const left = p.day === 0 && ride && !ride.u ? timesOn(ride.from, c.ymd).filter(t => t.r === ride.r && t.min >= c.min).map(t => t.min) : [];
@@ -434,7 +434,7 @@ function farStarts0(o, e, to) {
     rows.push({ x, p, ride, left, drive });
     if (rows.length === 3) break;
   }
-  if (!rows.length) return null;
+  if (!rows.length) return days < 8 ? farStarts0(o, e, to, 8) : null;   // none today or tomorrow (a Saturday night, Sunday without buses): the first day there is
   return { html: farList('No stop within a walk of you', 'Closest stops with a bus going there:', rows, x => `#/go/${to}/${x.s.id}`, 'away'), ids: rows.map(r => r.x.s.id), side: 'start' };
 }
 /** A stop's row in either list: its route, where it is, the next way, and how much more runs today. */
@@ -456,7 +456,7 @@ function farEnds(e, to, from, at) {
   if (!endKept.has(k)) { if (endKept.size > 8) endKept.clear(); endKept.set(k, farEnds0(e, to, from, at)); }
   return endKept.get(k);
 }
-function farEnds0(e, to, from, at) {
+function farEnds0(e, to, from, at, days = 2) {
   const d = e.d, near = D.stops.map((s, si) => ({ s, si, d: distance(d.lat, d.lon, s.lat, s.lon) })).filter(x => !x.s.out && !x.s.hub).sort((a, b) => a.d - b.d);
   if (!near.length || near[0].d <= WALK_REACH) return null;
   const seen = new Set(), cands = [];
@@ -464,7 +464,7 @@ function farEnds0(e, to, from, at) {
   const c = now(), rows = [];
   let most = -1;
   for (const x of cands) {
-    const p = (journeys(e.origin, x.si, c, 2).plans || [])[0];
+    const p = (journeys(e.origin, x.si, c, days).plans || [])[0];
     if (!p) continue;
     const ride = p.legs.filter(l => l.kind === 'ride').pop();   // the bus that gets there: how often it runs
     const left = p.day === 0 && ride && !ride.u ? timesOn(ride.from, c.ymd).filter(t => t.r === ride.r && t.min >= c.min).map(t => t.min) : [];
@@ -473,7 +473,7 @@ function farEnds0(e, to, from, at) {
     rows.push({ x, p, ride, left });
     if (rows.length === 3) break;
   }
-  if (!rows.length) return null;
+  if (!rows.length) return days < 8 ? farEnds0(e, to, from, at, 8) : null;   // as the starts
   // To that stop, from the same start: a stop named, a spot, or (neither) where the phone is.
   const fromPart = from ? '/' + from : at ? '/' + atPath(at) : '';
   return { html: html`${farList(`No stop within a walk of ${e.name}`, 'Closest stops a bus can get you to:', rows, x => `#/go/${x.s.id}${fromPart}`, 'from there')}${poolCallout(d)}`, ids: rows.map(r => r.x.s.id), side: 'end' };
