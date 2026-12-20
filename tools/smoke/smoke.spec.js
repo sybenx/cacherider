@@ -1317,6 +1317,32 @@ test('the map\'s lines: faded behind the last buses, every one in colour ten min
   expect(r.after).toEqual([0, 0, 0, false]);
 });
 
+// An evening's half run over the road the whole runs drove: on a Saturday (1, 5, 7, 8) the timetable has it as the other
+// direction, and the whole runs' fade lay over all it had still to drive (19 Dec 2026); on a weeknight the stretch into
+// its last stop, where nobody boards, was faded by the run before.
+for (const [day, want] of [['a Saturday', 6], ['a weekday', 2]]) test('the map\'s lines: a half run\'s road in colour to where it ends, till its bus is by: ' + day, PHONE, async ({ page }) => {
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());   // by the timetable
+  await open(page);
+  const r = await page.evaluate(async dow => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), m = await import('/app/views/map.js');
+    const hub = si => d.D.stops[si].hub ? 'hub' : si, out = [];
+    let ymd = null;
+    for (let k = 0; k < 60 && !ymd; k++) { const x = t.dayFrom(t.now().ymd, k); if (x.dow === dow && d.agencyRuns(x.ymd) && !(d.D.short || {})[x.ymd]) ymd = x.ymd; }
+    if (!ymd) return null;
+    for (let ri = 0; ri < d.D.routes.length; ri++) for (const dir of Object.keys(d.D.routes[ri].stops || {})) {
+      const l = d.lastTripOn(ri, ymd, dir), re = l && d.runEnd(l.trip), te = l && d.tripEnd(l.trip);
+      if (!re || !re.partial || !te) continue;
+      const st = d.tripStops(l.trip), road = [...st.map(x => x[1]), te.si], pairs = road.slice(1).map((b, i) => hub(road[i]) + '>' + hub(b));
+      const faded = min => new Set(m.doneToday({ ymd, min, sec: 0 }).stretches.filter(s => s[0] === ri && s.length === 3).map(s => hub(s[1]) + '>' + hub(s[2])));
+      const before = faded(st[0][0] - 1), after = faded(te.min + 1);
+      out.push({ route: d.D.routes[ri].short, early: pairs.filter(p => before.has(p)), left: pairs.filter(p => !after.has(p)) });
+    }
+    return out;
+  }, want);
+  expect(r, 'a day like it in the next two months').not.toBeNull();
+  for (const x of r) { expect(x.early, `Route ${x.route}: faded before its half run leaves`).toEqual([]); expect(x.left, `Route ${x.route}: in colour after its half run is by`).toEqual([]); }
+});
+
 test('search: where people live, an apartment complex and a dorm by name', WIDE, async ({ page }) => {
   await open(page);
   const r = await page.evaluate(async () => {

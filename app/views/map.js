@@ -3066,23 +3066,41 @@ export function doneToday(c = now()) {
       const fam = new Set(family(ri));
       const rows = seq.map(si => timesOn(si, c.ymd).filter(t => fam.has(t.r) && !t.prov && String(t.dir) === dir).reduce((m, t) => !m || t.min > m.min ? t : m, null));
       for (let i = rows.length - 1; i >= 0 && rows[i] === null; i--) rows[i] = i ? rows[i - 1] : null;   // the last stop, no call of its own: as the one before
-      lastRows.push([ri, seq, rows]);
+      // A run's last stop has no departure there: the last bus over a stretch ending its run at the far stop calls there
+      // at its run's end (an evening's half run, all but over by the timetable's last full one).
+      const ends = rows.map((t, i) => {
+        const p = i ? rows[i - 1] : null, te = p && tripEnd(p.trip);
+        return te && (te.si === seq[i] || (D.stops[te.si].hub && D.stops[seq[i]].hub)) && te.min >= (t ? t.min : -1) ? te.min : null;
+      });
+      lastRows.push([ri, seq, rows, ends]);
     }
   }
   let over = true, latest = -1;
-  for (const [ri, seq, rows] of lastRows) {
-    const lv = rows.map(t => !t ? null : t.min < c.min - 120 ? t : lively(t));   // long gone: no need to ask the feed
-    const last = lv.map(l => !l ? null : l.gone ? -1 : l.min);
-    for (const l of lv) if (l) latest = Math.max(latest, l.min);
+  const word = t => t.min < c.min - 120 ? t : lively(t);   // long gone: no need to ask the feed
+  // Both ways of a route can be one road driven the same way round: a Saturday's 1, 5, 7 and 8 run whole under one
+  // direction, their half run at 6:30 under the other. A stretch is done once the last bus of either is by; by each
+  // way's own, the whole runs' fade lay over all the half run still had to drive.
+  const lastOver = new Map(), at = si => D.stops[si].hub ? 'hub' : si, roadKey = (ri, a, b) => familyKey(ri) + ':' + at(a) + ':' + at(b);
+  const ways = lastRows.map(([ri, seq, rows, ends]) => {
+    const lv = rows.map(t => t && word(t));
+    // Where a run ends (`ends`): the feed's word on that stop; at the Center as late as the stop before, its bays' own rules being for leaving.
+    const far = lv.map((l, i) => ends[i] === null ? l : D.stops[seq[i]].hub ? { ...lv[i - 1], min: lv[i - 1].min + ends[i] - rows[i - 1].min } : word({ ...rows[i - 1], si: seq[i], min: ends[i] }));
+    const minOf = l => !l ? null : l.gone ? -1 : l.min, left = lv.map(minOf), last = far.map(minOf);
+    for (let i = 1; i < seq.length; i++) if (last[i] !== null) { const k = roadKey(ri, seq[i - 1], seq[i]); lastOver.set(k, Math.max(lastOver.get(k) ?? -1, last[i])); }
+    return { ri, seq, rows, ends, lv, far, left, last };
+  });
+  for (const { ri, seq, rows, ends, lv, far, left, last } of ways) {
+    for (const l of far) if (l) latest = Math.max(latest, l.min);
     // stop to stop: a run passed end to end on a round trip starts and ends at the Center, a cut of nothing
     for (let i = 1; i < seq.length; i++) {
       for (const k of i === 1 ? [0, 1] : [i]) if (last[k] !== null) { ran.add(ri); if (c.min > last[k]) stopsBy.add(seq[k]); else { stopsDue.add(seq[k]); running.add(ri); (dueAt.get(seq[k]) || dueAt.set(seq[k], new Set()).get(seq[k])).add(ri); } }
       if (last[i] === null || last[i - 1] === null || seq[i] === seq[i - 1]) continue;
-      if (c.min > last[i]) { stretches.push([ri, seq[i - 1], seq[i]]); continue; }
+      const by = lastOver.get(roadKey(ri, seq[i - 1], seq[i]));
+      if (c.min > by) { stretches.push([ri, seq[i - 1], seq[i]]); continue; }
       over = false;
-      // left the near stop on its way to the far one, the same trip's last call at both
-      if (c.min > last[i - 1] && rows[i].trip === rows[i - 1].trip) {
-        const b = busOn(rows[i].trip), from = lv[i - 1].min, to = last[i];
+      // left the near stop on its way to the far one, the same trip's last call at both, and no bus after it
+      if (last[i] === by && c.min > left[i - 1] && (ends[i] !== null || rows[i].trip === rows[i - 1].trip)) {
+        const b = busOn(rows[i - 1].trip), from = lv[i - 1].min, to = last[i];
         const f = to > from ? Math.max(0, Math.min(1, (c.min + c.sec / 60 - from - 1) / (to - from))) : 0;
         stretches.push([ri, seq[i - 1], seq[i], b ? { lat: +b.bus.lat.toFixed(5), lon: +b.bus.lon.toFixed(5) } : null, +f.toFixed(2)]);
       }
