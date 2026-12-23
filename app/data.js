@@ -183,6 +183,18 @@ export async function loadPool() {
     POOL = j;
   } catch { /* no POOL file: no POOL */ }
 }
+/** POOL's hours on a day as [from, to] in minutes: those of its weekday (tools/pool.py, from Connect's POOL page), done
+ *  with the buses on a day they end early (Christmas Eve's 7 PM); null on a day it doesn't run (a holiday off for the
+ *  buses is off for it). */
+export function poolSpan(ymd) {
+  const span = POOL && POOL.week && POOL.week[(dayFrom(ymd).dow + 6) % 7], short = D.short && D.short[ymd];
+  return !span || !agencyRuns(ymd) ? null : short ? [span[0], Math.min(span[1], short.end)] : span;
+}
+/** POOL's hours in words: the week's, as Connect gives them, or that day's own on one that ends early. */
+export function poolHours(ymd = now().ymd) {
+  const span = D.short && D.short[ymd] && poolSpan(ymd);
+  return !span ? POOL.hours : `${clockText(span[0])} to ${clockText(span[1])} ${ymd === now().ymd ? 'today' : fmtDay(ymd)}, ${D.short[ymd].name}`;
+}
 /** Whether a point is inside POOL's zone. */
 export function inPool(lat, lon) {
   if (!POOL) return false;

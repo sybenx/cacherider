@@ -1,6 +1,6 @@
 // Directions to a stop or a spot: from where the rider is, or from a stop they name. Each way there is one card: the walk
 // to the first stop, the bus, where to change, where to get off, in order, with when.
-import { D, stop, stopIndex, distance, tripStops, POOL, inPool, nextAt, recent, timesOn, corridor, tripEnd, closedRoutes, agencyRuns, offDayWords, nearest, quietWords } from '../data.js';
+import { D, stop, stopIndex, distance, tripStops, POOL, inPool, poolHours, nextAt, recent, timesOn, corridor, tripEnd, closedRoutes, agencyRuns, offDayWords, nearest, quietWords } from '../data.js';
 import { rt, busOn, nextStopOf, isLoop } from '../rt.js';
 import { clockText, clock, relative, metres, fmtDay, dayName, now, dayFrom, isGone, minsTo } from '../time.js';
 import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo } from '../ui.js';
@@ -452,7 +452,7 @@ function farList(head, line, rows, href, rel) {
 const endKept = new Map();
 function farEnds(e, to, from, at) {
   const o = e.origin.si !== undefined ? stop(e.origin.si) : e.origin;
-  const k = [o.lat.toFixed(4), o.lon.toFixed(4), to, now().min].join('|');
+  const k = [o.lat.toFixed(4), o.lon.toFixed(4), to, now().min, pickedDay()].join('|');   // the day for POOL's hours
   if (!endKept.has(k)) { if (endKept.size > 8) endKept.clear(); endKept.set(k, farEnds0(e, to, from, at)); }
   return endKept.get(k);
 }
@@ -486,11 +486,13 @@ function noWayJourney(e, to, parts, hubBay, also) {
   return { none: true, base: 'none:' + to, addr: location.hash.split('?')[0], from: { lat: o.lat, lon: o.lon }, to: { lat: e.d.lat, lon: e.d.lon }, marks: far ? far.ids : null, side: far ? far.side : null,
     sheet: () => html`<div class="gohead gonone">${parts}${noWay(e, to, hubBay, also)}</div>`, mount: el => mount(el, null, true) };
 }
-/** POOL, Connect's on-demand ride, where a place is in its zone: book it, or call. */
+/** The day picked to travel, by the address; today without one. */
+const pickedDay = () => (leaveAt(new URLSearchParams(location.hash.split('?')[1] || '').get('t'), now()) || now()).ymd;
+/** POOL, Connect's on-demand ride, where a place is in its zone: its hours that day, book it, or call. */
 function poolCallout(d) {
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   return POOL && inPool(d.lat, d.lon) ? html`<div class="callout nobus-pool">${icon('info', 20)}<div><b>POOL goes there</b>
-      <div class="sub">${D.agency.brand}'s on-demand ride, zero fare: book it and a van picks you up within its zone. ${POOL.hours}.</div>
+      <div class="sub">${D.agency.brand}'s on-demand ride, zero fare: book it and a van picks you up within its zone. ${poolHours(pickedDay())}.</div>
       <div class="nobus-acts"><a class="btn btn-primary blueprint" href="${ios ? POOL.ios : POOL.android}" target="_blank" rel="noopener">${corners()}Book in the On-Demand app</a><a class="btn btn-secondary" href="tel:${POOL.phone}">Call ${POOL.phone}</a></div></div></div>` : '';
 }
 function noBus(d, name, apart) {

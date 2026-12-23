@@ -1347,7 +1347,7 @@ test('the map\'s lines: faded behind the last buses, every one in colour ten min
     const ends = lasts(c.ymd);
     if (!ends.length) return null;
     // the shuttle's last loop and POOL's end too, on a day they run (their listed hours): one reset for the whole map
-    const svc = u.U && u.U.service, runs = svc && svc.days[(t.dayFrom(c.ymd).dow + 6) % 7], pool = d.POOL && d.POOL.week && d.POOL.week[(t.dayFrom(c.ymd).dow + 6) % 7];
+    const svc = u.U && u.U.service, runs = svc && svc.days[(t.dayFrom(c.ymd).dow + 6) % 7], pool = d.poolSpan(c.ymd);
     const E = Math.max(...ends, ...(runs ? [svc.end, ...Object.values(svc.late || {})] : []), ...(pool ? [pool[1]] : []));
     const at = min => m.doneToday({ ymd: c.ymd, min, sec: 0 }), during = at(E - 20), after = at(Math.min(1439, E + 30));
     return { during: [during.stretches.length, during.stops.size], after: [after.stretches.length, after.stops.size, after.loops.size, after.pool] };
@@ -1356,6 +1356,48 @@ test('the map\'s lines: faded behind the last buses, every one in colour ten min
   expect(r.during[0]).toBeGreaterThan(0);
   expect(r.during[1]).toBeGreaterThan(0);
   expect(r.after).toEqual([0, 0, 0, false]);
+});
+
+// POOL is done with the buses on a day they end early (Christmas Eve, New Year's Eve): its hours said 8:45 PM.
+test('POOL ends with the buses on a day they end early', PHONE, async ({ page }) => {
+  await open(page);
+  const pick = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    // a weekday, POOL's usual hours past the early end; the day a week before it as ever
+    const eve = Object.keys(d.D.short || {}).sort().find(y => y > c.ymd && d.POOL && d.POOL.week && (d.POOL.week[(t.dayFrom(y).dow + 6) % 7] || [])[1] > d.D.short[y].end);
+    return eve && { eve, end: d.D.short[eve].end, span: d.poolSpan(eve), week: d.poolSpan(t.dayFrom(eve, -7).ymd), off: d.poolSpan(t.dayFrom(eve, 1).ymd), words: d.poolHours(eve), usual: d.POOL.hours, usually: d.poolHours(t.dayFrom(eve, -7).ymd), id: d.POOL.stops.find(s => !s.gone).id };
+  });
+  test.skip(!pick, 'no short day ahead, or no POOL');
+  expect(pick.span[1]).toBe(pick.end);
+  expect(pick.week[1]).toBeGreaterThan(pick.end);
+  expect(pick.off).toBe(null);
+  expect(pick.usually).toBe(pick.usual);
+  expect(pick.words).toMatch(/to 7:00 PM .+ Eve$/);
+  const at = min => new Date(+pick.eve.slice(0, 4), +pick.eve.slice(4, 6) - 1, +pick.eve.slice(6, 8), Math.floor(min / 60), min % 60, 0);
+  for (const [min, on] of [[pick.end - 30, true], [pick.end + 5, false]]) {
+    await page.clock.setFixedTime(at(min));
+    await page.goto('/#/map');
+    await page.reload();
+    await mapReady(page);
+    await page.evaluate(async id => (await import('/app/views/map.js')).selectPool(id, window.__app), pick.id);
+    await expect(page.locator('#mapcard.open')).toContainText('to 7:00 PM today');
+    await expect(page.locator('#mapcard.open').getByText("POOL isn't running right now")).toHaveCount(on ? 0 : 1);
+  }
+  // Directions to a farm in its zone: that day's hours for that day, picked days ahead or not.
+  const farm = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), z = d.POOL.zone, la = z.map(x => x[1]), lo = z.map(x => x[0]), at = (v, k) => Math.min(...v) + k / 30 * (Math.max(...v) - Math.min(...v));
+    let best = null;
+    for (let i = 1; i < 30; i++) for (let j = 1; j < 30; j++) { const a = at(la, i), o = at(lo, j), m = d.inPool(a, o) ? d.nearest(a, o, 1)[0].d : 0; if (m > (best ? best[2] : 1100)) best = [a, o, m]; }
+    return best;
+  });
+  if (!farm) return;
+  const before = new Date(at(720).getTime() - 86400_000);
+  await page.clock.setFixedTime(before);
+  for (const [q, words] of [['', pick.usual], ['?t=' + pick.eve + '-1200', pick.words.split(' ').slice(0, 5).join(' ')]]) {
+    await page.goto(`/#/go/@${farm[0].toFixed(5)},${farm[1].toFixed(5)}:Farm/at/41.73999,-111.83690/Logan%20Municipal%20Court${q}`);
+    await page.reload();
+    await expect(page.locator('.nobus-pool').filter({ visible: true }).first()).toContainText(words);
+  }
 });
 
 // An evening's half run over the road the whole runs drove: on a Saturday (1, 5, 7, 8) the timetable has it as the other

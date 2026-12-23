@@ -2,7 +2,7 @@
 // route lines, and a card for the stop you tap. Loaded only when first shown.
 import * as maplibregl from '../../vendor/maplibre-gl.mjs';
 import { layers, namedFlavor } from '../../vendor/basemaps.mjs';
-import { D, swapsOn, staysOn, BASE, nearest, stop, offSeason, route, nextAt, timed, POOL, servicesOn, nextServiceDay, holidayOn, offDayWords, nextPulse, distance, stopAlerts, closedRoutes, activeAlerts, alertRoutes, timesOn, tripStops, tripEnd, nextTrip, tripRoute, onRequest, A, P as PLACES, O as OSM_PLACES, routeAlerts, routeOrder, runEnd, prevTrip, lastTripOn, runOf, dirName, family, familyKey, familyNow, isHalf, corridor, corridorKey, kinOf, roadOf, dayPart, nextRunOf, pref, opOf, carriesOn, agencyRuns, keptOn } from '../data.js';
+import { D, swapsOn, staysOn, BASE, nearest, stop, offSeason, route, nextAt, timed, POOL, poolSpan, poolHours, servicesOn, nextServiceDay, holidayOn, offDayWords, nextPulse, distance, stopAlerts, closedRoutes, activeAlerts, alertRoutes, timesOn, tripStops, tripEnd, nextTrip, tripRoute, onRequest, A, P as PLACES, O as OSM_PLACES, routeAlerts, routeOrder, runEnd, prevTrip, lastTripOn, runOf, dirName, family, familyKey, familyNow, isHalf, corridor, corridorKey, kinOf, roadOf, dayPart, nextRunOf, pref, opOf, carriesOn, agencyRuns, keptOn } from '../data.js';
 import { now, relative, fmtDay, dayName, clock, clockText, clockShort, metres, dayFrom, isGone, isDue, minsTo } from '../time.js';
 import { about as aboutMark, busName, daysOffNote, routeName, html, icon, timedMark, badge, badges, time, sched, corners, stopRow, isLoop, when, loopArrival, liveMark, headsign, lively, fillLater, routeBadgeLink, heard, heardName, closeTo, replaceTo, openTo, routeHref, travel, keptDay } from '../ui.js';
 import { nearMe, morph } from '../main.js';
@@ -690,13 +690,12 @@ function placesGeo() {
   const dup = o => seen.some(([n, la, lo]) => n === o.name.toLowerCase() && distance(la, lo, o.lat, o.lon) < 200);
   return { type: 'FeatureCollection', features: [...PLACES, ...OSM_PLACES.filter(o => !dup(o))].map(p => ({ type: 'Feature', properties: { name: p.name }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) };
 }
-/** Whether POOL is running now: its hours that weekday (tools/pool.py, from Connect's POOL page), and only on a
- *  day the buses run (a holiday off for one is off for both). Said on a pickup's card, not drawn: greyed out of
+/** Whether POOL is running now, by its hours today (data.js poolSpan). Said on a pickup's card, not drawn: greyed out of
  *  hours, the map would be no use for planning tomorrow's ride tonight. */
 function poolRunning(c = now()) {
   if (!POOL || !POOL.week) return true;
-  const span = POOL.week[(dayFrom(c.ymd).dow + 6) % 7];
-  return !!span && c.min >= span[0] && c.min < span[1] && agencyRuns(c.ymd);
+  const span = poolSpan(c.ymd);
+  return !!span && c.min >= span[0] && c.min < span[1];
 }
 /** A pickup at the same place as a bus stop that's closed is closed too: the stop it is (Remix says), else a bus stop
  *  within 25 m, closed by a notice in force. */
@@ -3142,8 +3141,8 @@ function shuttleEnds(c) {
 }
 /** POOL's end today by its hours (poolRunning's); null on a day it doesn't run. */
 function poolEndOn(c) {
-  const span = POOL && POOL.week && POOL.week[(dayFrom(c.ymd).dow + 6) % 7];
-  return span && agencyRuns(c.ymd) ? span[1] : null;
+  const span = poolSpan(c.ymd);
+  return span ? span[1] : null;
 }
 /** A picked route, or a bus's loop, drawn on top at full strength; every other line faded back. With a way on drawn
  *  from a bus or stop (`soft`), everything fades back, the lit route too, so the way stands out from the road. */
@@ -3240,10 +3239,10 @@ export function selectPool(id, app) {
   // Its bus stop out of the timetable (tools/pool.py marks it gone each night it's missing, and not once it's back):
   // not served for now, as during construction.
   const shut = s.gone ? html`<div class="callout alert">${icon('ban', 20)}<div><b class="warnmark">Not served right now</b><div class="sub">The bus stop here is out of service right now.</div></div></div>`
-    : poolClosed(s) ? html`<div class="callout alert">${icon('ban', 20)}<div><b class="warnmark">Pickup closed</b><div class="sub">The bus stop here is closed, so the pickup is too. Book from the nearest open pickup instead.</div></div></div>` : !poolRunning() ? html`<div class="callout">${icon('moon', 20)}<div><b>POOL isn't running right now</b><div class="sub">${POOL.hours}.</div></div></div>` : '';
+    : poolClosed(s) ? html`<div class="callout alert">${icon('ban', 20)}<div><b class="warnmark">Pickup closed</b><div class="sub">The bus stop here is closed, so the pickup is too. Book from the nearest open pickup instead.</div></div></div>` : !poolRunning() ? html`<div class="callout">${icon('moon', 20)}<div><b>POOL isn't running right now</b><div class="sub">${poolHours()}.</div></div></div>` : '';
   card.innerHTML = html`<div class="grip"></div><div class="head"><span class="eyebrow">POOL pickup · on demand · zero fare</span><div class="name"><span>${s.name}</span></div>${shut}
       <div class="muted">${D.agency.brand}'s on-demand ride around ${POOL.towns.slice(0, 4).join(', ')}: book it and a van comes to this point. Same-day bookings twenty minutes ahead or more.</div>
-      <div class="muted">${POOL.hours}.</div></div>
+      <div class="muted">${poolHours()}.</div></div>
     <div class="open"><a class="btn btn-primary btn-lg btn-block blueprint" href="${appHref}" target="_blank" rel="noopener">${corners()}Book in the On-Demand app</a><a class="btn btn-secondary btn-lg blueprint" href="tel:${POOL.phone}">Call</a></div>`;
   card.classList.remove('hidden');
   requestAnimationFrame(() => {
