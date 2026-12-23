@@ -579,6 +579,47 @@ test('days without buses: a line on a stop\'s page, a route\'s and the Center\'s
   await expect(page.locator('.notice.daysoff')).toHaveCount(0);
 });
 
+// A day Connect ends early (Christmas Eve), at the top of home from ten days before: not before that, in the words for the
+// day itself and for its night, gone the day after; beside Connect's own notice of it, unless that gives the hour.
+test('a day buses end early is at the top of home ahead, and on the day beside a notice without the hour', PHONE, async ({ page }) => {
+  await open(page);
+  const pick = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    // with no other in the eleven days before it, whose box would be up then (New Year's Eve's days before are Christmas's)
+    const eve = Object.keys(d.D.short || {}).sort().find((y, i, all) => y >= c.ymd && !(i && all[i - 1] >= t.dayFrom(y, -11).ymd));
+    return eve && { eve, name: d.D.short[eve].name, off: d.holidayOn(t.dayFrom(eve, 1).ymd), days: [-11, -1, 0, 1].map(k => t.dayFrom(eve, k).ymd) };
+  });
+  test.skip(!pick, 'the timetable has no short day ahead');
+  const at = (ymd, h) => new Date(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8), h, 0, 0);
+  const [before, first, eve, after] = pick.days, box = page.locator('.shortday').filter({ visible: true });
+  const see = async (ymd, h) => { await page.clock.setFixedTime(at(ymd, h)); await page.reload(); await expect(page.locator('.land')).toBeVisible(); };
+  let notice = null;
+  await page.route(/^https:\/\/live\.cacherider\.com\/alerts/, r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ alerts: notice ? [notice] : [] }) }));
+  await page.route(/\/data\/alerts\.json/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ alerts: notice ? [notice] : [] }) }));
+  await see(before, 12);
+  await expect(box).toHaveCount(0);
+  await see(first, 12);
+  await expect(box).toContainText('buses end early ' + pick.name);
+  await expect(box).toContainText(/the last buses leave the .+ around \d+:\d\d PM\./);
+  if (pick.off) await expect(box).toContainText('No buses ' + pick.off + '.');
+  await see(eve, 12);
+  await expect(box).toContainText('buses end early tonight');
+  if (pick.off) await expect(box).toContainText('No buses tomorrow, ' + pick.off + '.');
+  await see(eve, 22);
+  await expect(box).toContainText('buses ended early tonight');
+  await expect(box).not.toContainText('last buses leave');
+  await see(after, 12);
+  await expect(box).toHaveCount(0);
+  notice = { id: 'x1', title: 'Christmas Holiday Closure', text: `On ${pick.name}, we will be shutting down early.`, url: '', start: at(eve, 0) / 1000, end: at(eve, 23) / 1000, routeIds: [], routes: [], stops: [], global: true };
+  await see(eve, 12);
+  await expect(page.locator('.land-alert').filter({ hasText: 'shutting down early' })).toBeVisible();
+  await expect(box).toContainText(/around \d+:\d\d PM\./);
+  notice.text = `On ${pick.name}, the last buses leave at 6:30 PM.`;
+  await see(eve, 12);
+  await expect(page.locator('.land-alert').filter({ hasText: 'at 6:30 PM' })).toBeVisible();
+  await expect(box).toHaveCount(0);
+});
+
 test('a route\'s page never says to stay on a bus that goes out of service for hours, as 16 AM\'s last run before 16 PM', WIDE, async ({ page }) => {
   // The user: 'i noticed there's an option to "stay on bus 16 from the am and it will become the pm bus. this is
   // nonsense. there's hours gaps between. and the bus goes out of service'. Staged: a bus partway through a 16 AM run

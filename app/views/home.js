@@ -2,7 +2,7 @@
 // leaves your stop. A saved stop takes the hero; without one, the nearest
 // stop; without location, the Transit Center pulse, with both systems and one
 // ask for location beneath it. Search lives on its own page.
-import { D, stopNo, nextAt, nextPulse, pulseGroup, nextServiceDay, timesOn, newTimetable, recent, saved, setSaved, search, nearest, stop, distance, systemAlerts, quietWords, stopAlerts, closedRoutes, tripStops, routeOrder, liftHex, holidayOn, offDayWords, agencyRuns, firstFromHub } from '../data.js';
+import { D, stopNo, nextAt, nextPulse, pulseGroup, nextServiceDay, timesOn, newTimetable, recent, saved, setSaved, search, nearest, stop, distance, systemAlerts, quietWords, stopAlerts, closedRoutes, tripStops, routeOrder, liftHex, holidayOn, offDayWords, agencyRuns, firstFromHub, servicesOn } from '../data.js';
 import { relative, fmtDay, dayFrom, dayDiff, metres, clock, clockText, dayName, now, minsTo, isDue, isGone } from '../time.js';
 import { about, routeName, routeNames, oneEach, html, icon, badge, badges, time, sched, corners, stopRow, side, esc, headsign, liveMark, liveWord, when, wasLine, loopArrival, minsOut, lastTag, fillLater, moved, detourNotice, lively, schedOf, heardName, routeList, routeHref } from '../ui.js';
 import { stopsAway } from '../rt.js';
@@ -59,6 +59,7 @@ function landing(clockNow, app) {
   const addAsk = installTop();
   if (!addAsk) parts.push(testLine());
   parts.push(offDayNotice(clockNow));   // a day without buses: the first thing to know, over any notice
+  parts.push(shortDayNotice(clockNow));
   // One with a link out (a survey, a page of details) is the link, all of it: More says where a tap goes.
   for (const a of systemAlerts(clockNow.ymd)) {
     const inner = html`${icon('info', 20)}<div><b>${a.title}</b><div class="sub">${a.text}${a.url ? html` <span class="more-link">More</span>` : ''}</div></div>`;
@@ -165,6 +166,30 @@ function saidClosed(ymd) {
   const names = new RegExp(`${name ? name + '|' : ''}\\b${month}[a-z]*\\.? ${date}(?!\\d)|\\b0?${+ymd.slice(4, 6)}/0?${date}(?!\\d)`, 'i');
   return systemAlerts(ymd).some(a => { const t = plain(a.title + ' ' + a.text);
     return (a.names === ymd || names.test(t)) && /\bclos(ed|ure|ing)\b|\bno (bus|buses|service)\b|(\bnot|n't) (run|be running|operat)/i.test(t); });
+}
+
+/** A day Connect ends early (Christmas Eve: D.short), from ten days before it through its night: when the last buses
+ *  leave (the Transit Center's last departures in that day's timetable), and the day off after it, if it's one. It was
+ *  said only on that day's heading in a stop's list (Aaron, 14 Dec 2026: 'close enough to christmas to put a banner or
+ *  warning on the landing page'). Beside Connect's own notice too, unless that gives the hour: its Christmas one says
+ *  only 'shutting down early'. Not on a day off: that day's own box is enough. */
+function shortDayNotice(clockNow) {
+  if (!agencyRuns(clockNow.ymd)) return '';
+  const ymd = Array.from({ length: 11 }, (_, k) => dayFrom(clockNow.ymd, k).ymd).find(d => D.short && D.short[d]);
+  if (!ymd) return '';
+  const { name, end } = D.short[ymd], [dow, date, month] = fmtDay(ymd).split(' '), plain = s => s.replace(/’/g, "'");
+  const says = new RegExp(`${plain(name)}|\\b${month}[a-z]*\\.? ${date}(?!\\d)|\\b0?${+ymd.slice(4, 6)}/0?${date}(?!\\d)`, 'i');
+  if (systemAlerts(clockNow.ymd).some(a => { const t = plain(a.title + ' ' + a.text); return (a.names === ymd || says.test(t)) && /\b\d{1,2}(:\d\d)? ?[ap]\.?m\b/i.test(t); })) return '';
+  const last = Math.max(...[...servicesOn(ymd)].flatMap(sid => D.hub.pulse[sid] || []));
+  if (!isFinite(last)) return '';
+  const tonight = ymd === clockNow.ymd, done = tonight && clockNow.min > end + 30;   // the last of them in by then (tools/reduce.py)
+  const off = holidayOn(dayFrom(ymd, 1).ymd);
+  // Whose buses, and from where (a cold reader, 14 Dec 2026): the shuttle's line below may say it's running till 10 PM, and
+  // 'leave around 6:30' across town read as the rider's own stop.
+  const title = `${D.agency.brand} buses ${done ? 'ended early tonight' : tonight ? 'end early tonight' : `end early ${name}`}`;
+  const leave = done ? '' : `${tonight ? 'The' : `${dow} ${month} ${date}, the`} last buses ${tonight && clockNow.min > last ? 'left' : 'leave'} the ${D.hub.name} around ${clockText(last)}.`;
+  const next = off ? `No buses ${tonight ? 'tomorrow, ' : ''}${off}.` : '';
+  return html`<div class="callout alert land-alert shortday">${icon('calendar', 20)}<div><b>${title}</b><div class="sub">${[leave, next].filter(Boolean).join(' ')}</div></div></div>`;
 }
 
 /** A route named in words (a season's, the Pumpkin Walk), beside its badge on the grid's whole row: when it runs, from
