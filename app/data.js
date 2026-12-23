@@ -345,8 +345,12 @@ export function alertsUntil(alerts) {
  *  Wednesday). Closed through that day, as 'until the detour ends, later today'; one ending at an hour ends then. */
 const endDay = a => {
   const e = ymdOf(a.end), t = (hmFmt ||= new Intl.DateTimeFormat('en-GB', { timeZone: D.agency.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })).format(new Date(a.end * 1000));
-  return t === '23:59' ? dayFrom(e, 1).ymd : e;
+  return t === '23:59' && !systemWide(a) ? dayFrom(e, 1).ymd : e;
 };
+// A notice about no stop and no route ('Connect Transit Closed Thanksgiving Day', posted to end Thu 26 Nov 11:59 PM)
+// is about its days, not a road: it ends when it says. It stood all the Friday after, the buses running (Aaron: 'Why
+// are Thanksgiving alerts up today?').
+const systemWide = a => !(a.stops || []).length && !(a.routes || []).length && !(a.routeIds || []).length && !alertRoutes(a).length;
 let hmFmt = null;
 // A notice past its end the buses are still keeping to (renew(), below) is in force: no end known.
 export const alertOn = (a, ymd) => (!a.start || ymdOf(a.start) <= ymd) && (!a.end || endDay(a) >= ymd || (a.names && a.names >= ymd)) && !doneToday(a, ymd);

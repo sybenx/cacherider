@@ -4612,6 +4612,20 @@ test('a bus off its route: its trail of small squares, kept once it\'s back on',
   expect((await crumbs()).length).toBe(3);
 });
 
+// A notice about the whole system posted to end at a day's midnight is over that midnight ('Connect Transit Closed
+// Thanksgiving Day' stood all the Friday after); one about a stop is still closed some time the next day.
+test('a holiday closure notice ends on its day, a stop closure the day after', PHONE, async ({ page }) => {
+  await open(page);
+  const [whole, stopped] = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    const end = Math.floor(Date.now() / 1000) - c.min * 60 - c.sec - 1 - 86400, day = t.dayFrom(c.ymd, -1).ymd, s = d.D.stops.find(s => !s.hub && s.routes.length);   // the day before yesterday, 11:59 PM; asked of yesterday
+    const base = { title: 'Connect Transit Closed Thanksgiving Day', text: '', start: end - 3 * 86400, end, routeIds: [], routes: [], ri: [] };
+    return [!!d.alertOn({ ...base, id: 'x1', stops: [] }, day), !!d.alertOn({ ...base, id: 'x2', title: 'Stop Closure', stops: [s.id] }, day)];
+  });
+  expect(whole).toBe(false);
+  expect(stopped).toBe(true);
+});
+
 // A picked bus's way on (its strand), staged on the relay: `relay.alerts()` Connect's notices,
 // `relay.feed` the buses, `relay.T` its clock.
 async function stageRelay(page, relay) {
