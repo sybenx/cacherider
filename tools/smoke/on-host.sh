@@ -7,7 +7,8 @@ PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH
 PLAYWRIGHT_SKIP_BROWSER_GC=1; export PLAYWRIGHT_SKIP_BROWSER_GC
 run="$(cd "$(dirname "$0")" && pwd)"; base="$(dirname "$run")"; who="$1"; shift
 case "$run" in */cacherider-smoke/run-*) ;; *) echo "Not a run's folder: $run" >&2; exit 90 ;; esac
-keep=; trap '[ -n "$keep" ] || rm -rf "$run"' EXIT; trap 'exit 130' INT TERM HUP
+keep=; cd "$base" || exit 90
+trap '[ -n "$keep" ] || { cd "$base"; rm -rf "$run" || { sleep 3; rm -rf "$run"; }; }' EXIT; trap 'exit 130' INT TERM HUP
 find "$base" -maxdepth 1 -name 'run-*' -mtime +2 -exec rm -rf {} + 2>/dev/null   # a run cut off by a power cut or the like
 
 # One run at a time: a lock the kernel lets go of however its holder ends (wait-turn.sh has more).
@@ -34,5 +35,5 @@ fi
 # Half an hour at the most, so nothing is left running here if the far end goes quiet.
 SMOKE_GPU=1 caffeinate -i sh wait-turn.sh "$base/node_modules/.bin/playwright" test --workers=5 --reporter=dot --global-timeout=1800000 "$@" 9>&-
 got=$?
-[ $got = 1 ] && [ -d test-results ] && keep=1
+[ $got = 1 ] && [ -t 1 ] && [ -d test-results ] && keep=1
 exit $got
