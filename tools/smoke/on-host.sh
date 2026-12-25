@@ -3,6 +3,8 @@
 # Everything of the smoke test's there is in ~/cacherider-smoke: the test tools, kept between runs, and a folder for each
 # run, gone when it ends (a failed one's when run.sh has fetched its traces). Exit: 0 passed, 1 tests failed, 90 couldn't start.
 PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH
+# Playwright's install also deletes every browser it thinks nobody uses, other projects' among them: not here.
+PLAYWRIGHT_SKIP_BROWSER_GC=1; export PLAYWRIGHT_SKIP_BROWSER_GC
 run="$(cd "$(dirname "$0")" && pwd)"; base="$(dirname "$run")"; who="$1"; shift
 case "$run" in */cacherider-smoke/run-*) ;; *) echo "Not a run's folder: $run" >&2; exit 90 ;; esac
 keep=; trap '[ -n "$keep" ] || rm -rf "$run"' EXIT; trap 'exit 130' INT TERM HUP
@@ -27,7 +29,7 @@ cd "$run/tools/smoke" || exit 90
 if ! cmp -s package-lock.json "$base/package-lock.json" || [ ! -x "$base/node_modules/.bin/playwright" ]; then
   echo "Smoke test: installing the test tools…"
   rm -f "$base/package-lock.json"; cp package.json "$base/" && cp package-lock.json "$base/lock.new" || exit 90
-  (cd "$base" && cp lock.new package-lock.json && npm ci --silent && node_modules/.bin/playwright install chromium) 9>&- || { rm -f "$base/package-lock.json"; exit 90; }
+  (cd "$base" && mv lock.new package-lock.json && npm ci --silent && node_modules/.bin/playwright install chromium) 9>&- || { rm -f "$base/package-lock.json"; exit 90; }
 fi
 # Half an hour at the most, so nothing is left running here if the far end goes quiet.
 SMOKE_GPU=1 caffeinate -i sh wait-turn.sh "$base/node_modules/.bin/playwright" test --workers=5 --reporter=dot --global-timeout=1800000 "$@" 9>&-

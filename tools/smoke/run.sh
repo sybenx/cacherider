@@ -56,7 +56,7 @@ fi
 clean=; [ "$(git -C "$root" rev-parse HEAD)" = "$commit" ] && [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ] && clean=1
 cd "$root/tools/smoke" || exit 1
 [ -d node_modules ] || npm ci --silent || exit 1
-npx --no-install playwright install chromium >/dev/null 2>&1
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx --no-install playwright install chromium >/dev/null 2>&1
 $awake sh "$here/wait-turn.sh" npx --no-install playwright test --reporter=dot "$@" || exit 1
 [ -n "$clean" ] && pass 'on this machine'
 exit 0
