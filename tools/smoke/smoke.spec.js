@@ -5096,16 +5096,16 @@ test('settings and about: the clock to 24-hour and the distances to kilometres, 
   await expect.poll(walk).toMatch(miles);
 });
 
-test('a new version, its Reload tapped with a download hung: the new one is up in seconds, not when the download ends', PHONE, async ({ browser }) => {
+test('a new version, its Reload tapped with a download hung: the new one is up in seconds, not when the download ends; the Center and the map drawn', PHONE, async ({ browser }) => {
   test.setTimeout(90_000);
   // The one test with the service worker on, so on a server of its own: the app as it is here, its worker's VERSION
-  // whatever's said (a deploy), and the timetable, once `hung`, never answered (a weak signal).
+  // whatever's said (a deploy), and the timetable and the map's tiles, once `hung`, never answered (a weak signal).
   const http = require('http'), fs = require('fs'), path = require('path'), root = path.resolve(__dirname, '../..');
   const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   let version = 'cr-one', hung = false, asked = 0;
   const srv = http.createServer((q, s) => {
     const p = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html');
-    if (hung && p.startsWith('/data/')) { asked++; return; }
+    if (hung && /^\/(data|tiles)\//.test(p)) { asked++; return; }
     fs.readFile(path.join(root, path.normalize(p)), (e, b) => {
       if (e) { s.writeHead(404); return s.end(); }
       s.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store' });
@@ -5133,5 +5133,11 @@ test('a new version, its Reload tapped with a download hung: the new one is up i
     await reload.click();
     await expect.poll(runs, { timeout: 10_000 }).toBe('cr-two');
     await expect(p.locator('.updatebar')).toHaveCount(0);
+    // Opened on the Center, and on the map, the signal still hung: drawn from what's kept. The map waited on its
+    // tiles' index, gone with the update, and the page stood blank.
+    await p.evaluate(() => { location.hash = '#/hub'; }); await p.reload();
+    await expect(p.getByText('How to get here')).toBeVisible();
+    await p.evaluate(() => { location.hash = '#/map'; }); await p.reload();
+    await expect(p.locator('#map canvas')).toBeVisible();
   } finally { await ctx.close(); srv.closeAllConnections(); srv.close(); }
 });

@@ -3,7 +3,7 @@
 // The phone answers from what it keeps, never waiting on the network: the app
 // as this version installed it (a deploy is a new version, and the page offers
 // a reload), the data files as last fetched, each checked behind the page.
-const VERSION = 'cr-v595';
+const VERSION = 'cr-v596';
 // The app's page is './' alone: Cloudflare Pages answers './index.html' with a redirect to './', and an answer kept
 // from a redirect can't be given to a navigation (the browser fails it outright, and every page the app's stood in
 // for, /privacy, /index.html, failed so, online or not, once the app was installed).
@@ -16,8 +16,9 @@ const SHELL = [
   './icons/icon.svg', './icons/icon-96.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './favicon.ico',
 ];
 // The data, kept apart from the app, in a cache of its own that outlasts a version: a deploy brings new code, not
-// a megabyte of timetable the phone already has (each file's checked behind the page, as ever).
-const DATA = ['./data/cvtd.json', './data/cvtd-shapes.json', './data/crossings.json', './data/grid.json', './data/usu.json', './data/alerts.json', './data/places.json', './data/osm-places.json', './data/pool.json', './data/elevation.json', './data/gone-stops.json', './data/walks.json', './data/walknet.json', './data/towns.json'];
+// a megabyte of timetable the phone already has (each file's checked behind the page, as ever). The tiles' index too:
+// no map is drawn till it's in, and kept with the app it was gone with every update.
+const DATA = ['./data/cvtd.json', './data/cvtd-shapes.json', './data/crossings.json', './data/grid.json', './data/usu.json', './data/alerts.json', './data/places.json', './data/osm-places.json', './data/pool.json', './data/elevation.json', './data/gone-stops.json', './data/walks.json', './data/walknet.json', './data/towns.json', './tiles/tiles.json'];
 const DATA_CACHE = 'cr-data';
 const scope = new URL('./', self.location).href;
 // Every download goes through here, so the page can have them all dropped at once ('let-go', below). A browser won't
@@ -78,7 +79,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || !url.href.startsWith(scope)) return;
   const path = url.href.slice(scope.length);
-  if (path === 'tiles/tiles.json') return e.respondWith(tileIndex(e.request));
+  if (path === 'tiles/tiles.json') return e.respondWith(tileIndex(e));
   if (path.startsWith('tiles/')) return e.respondWith(cacheFirst(e.request, 'cr-map'));
   if (path.startsWith('vendor/basemaps-assets/')) return e.respondWith(cacheFirst(e.request, 'cr-assets'));
   // The timetable is dated inside (the app picks each day's services), so the one kept is right today; a newer one
@@ -147,10 +148,19 @@ async function networkFirst(req, name = VERSION) {
   }
 }
 
-/** The tiles' index, from the network when there is one: a new cut of the map (tools/tiles.py, a few times a year)
- *  puts away the tiles kept from the last, saved for offline or seen, or they'd be served as they were for good. */
-async function tileIndex(req) {
-  const res = await networkFirst(req);
+/** The tiles' index, as last fetched, at once, and the network asked behind it, as the timetable is. The map waits on
+ *  it: asked of the network first, on a signal that hung the Transit Center stood blank. A save for offline asks for
+ *  the newest (about.js, no-store), and is given it. */
+async function tileIndex(e) {
+  const hit = e.request.cache !== 'no-store' && await (await caches.open(DATA_CACHE)).match(e.request, { ignoreSearch: true });
+  if (!hit) return newIndex(e.request);
+  e.waitUntil(newIndex(e.request));
+  return hit;
+}
+/** The index from the network when there is one: a new cut of the map (tools/tiles.py, a few times a year) puts away
+ *  the tiles kept from the last, saved for offline or seen, or they'd be served as they were for good. */
+async function newIndex(req) {
+  const res = await networkFirst(req, DATA_CACHE);
   if (!res.ok) return res;
   try {
     const build = String((await res.clone().json()).build || ''), c = await caches.open('cr-map'), key = scope + 'tiles/.build';
