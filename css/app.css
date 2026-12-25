@@ -100,6 +100,7 @@ svg { display: block; flex: none; }
 .updatebar { flex: none; position: relative; z-index: 500; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; background: var(--color-text); color: var(--color-bg); font-size: 0.9375rem; }   /* a strip in the frame, above the tabs: it takes room, it covers nothing */
 .updatebar > span { flex: 1; min-width: 0; }
 .updatebar .btn { min-height: 40px; padding: 0 16px; }
+.updatebar .btn:disabled { opacity: .8; cursor: progress; }   /* 'Reloading…', there to be read */
 .updatebar .btn-icon { padding: 0; width: 40px; color: inherit; }
 
 @media (min-width: 840px) {

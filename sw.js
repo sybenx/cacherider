@@ -3,7 +3,7 @@
 // The phone answers from what it keeps, never waiting on the network: the app
 // as this version installed it (a deploy is a new version, and the page offers
 // a reload), the data files as last fetched, each checked behind the page.
-const VERSION = 'cr-v591';
+const VERSION = 'cr-v592';
 // The app's page is './' alone: Cloudflare Pages answers './index.html' with a redirect to './', and an answer kept
 // from a redirect can't be given to a navigation (the browser fails it outright, and every page the app's stood in
 // for, /privacy, /index.html, failed so, online or not, once the app was installed).
@@ -20,6 +20,11 @@ const SHELL = [
 const DATA = ['./data/cvtd.json', './data/cvtd-shapes.json', './data/crossings.json', './data/grid.json', './data/usu.json', './data/alerts.json', './data/places.json', './data/osm-places.json', './data/pool.json', './data/elevation.json', './data/gone-stops.json', './data/walks.json', './data/walknet.json', './data/towns.json'];
 const DATA_CACHE = 'cr-data';
 const scope = new URL('./', self.location).href;
+// Every download goes through here, so the page can have them all dropped at once ('let-go', below). A browser won't
+// let a new version take over while this one has a download running: on a weak signal one hung, and Reload did nothing
+// for as long as it did. The page's own giving up on a request (a map tile gone out of view) still ends it.
+let going = new AbortController();
+const net = (req, init) => fetch(req, { ...init, signal: AbortSignal.any ? AbortSignal.any([req.signal, going.signal]) : going.signal });
 
 self.addEventListener('install', e => {
   // Straight from the server, never the HTTP cache: a fresh worker means a fresh shell.
@@ -34,6 +39,8 @@ self.addEventListener('install', e => {
 // The page's word to take over: its Reload tapped, or the app just opened with this version waiting.
 self.addEventListener('message', e => {
   if (e.data === 'skip-waiting') self.skipWaiting();
+  // The page is going over to the version waiting: this one's downloads dropped, so nothing holds the change up.
+  else if (e.data === 'let-go') { going.abort(); going = new AbortController(); }
   // The version this worker serves, for Settings: the one the page is running, not the newest on the phone.
   else if (e.data === 'version' && e.ports[0]) e.ports[0].postMessage(VERSION);
   // The app back in view after a while (main.js): the timetable asked for again, as an open asks for it.
@@ -109,7 +116,7 @@ async function keptThenChecked(e) {
 /** A data file fetched again and kept; the timetable's pages told when it's another. */
 async function refresh(c, req) {
   try {
-    const res = await fetch(req, { cache: 'no-cache' });
+    const res = await net(req, { cache: 'no-cache' });
     if (!res.ok) return;
     const path = req.url.slice(scope.length).split('?')[0];
     if (!NEWS.includes(path)) return c.put(req, res);
@@ -123,7 +130,7 @@ async function cacheFirst(req, name) {
   const c = await caches.open(name);
   const hit = await c.match(req);
   if (hit) return hit;
-  const res = await fetch(req);
+  const res = await net(req);
   if (res.ok) c.put(req, res.clone());
   return res;
 }
@@ -131,7 +138,7 @@ async function cacheFirst(req, name) {
 async function networkFirst(req, name = VERSION) {
   const c = await caches.open(name);
   try {
-    const res = await fetch(req, { cache: 'no-cache' });
+    const res = await net(req, { cache: 'no-cache' });
     if (res.ok && !res.redirected) c.put(req, res.clone());   // a redirect's answer can't be given to a navigation
     return res;
   } catch {
