@@ -4956,3 +4956,43 @@ test('settings and about: the clock to 24-hour and the distances to kilometres, 
   await expect.poll(times).toMatch(ampm);
   await expect.poll(walk).toMatch(miles);
 });
+
+test('a new version, its Reload tapped with a download hung: the new one is up in seconds, not when the download ends', PHONE, async ({ browser }) => {
+  test.setTimeout(90_000);
+  // The one test with the service worker on, so on a server of its own: the app as it is here, its worker's VERSION
+  // whatever's said (a deploy), and the timetable, once `hung`, never answered (a weak signal).
+  const http = require('http'), fs = require('fs'), path = require('path'), root = path.resolve(__dirname, '../..');
+  const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+  let version = 'cr-one', hung = false, asked = 0;
+  const srv = http.createServer((q, s) => {
+    const p = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html');
+    if (hung && p.startsWith('/data/')) { asked++; return; }
+    fs.readFile(path.join(root, path.normalize(p)), (e, b) => {
+      if (e) { s.writeHead(404); return s.end(); }
+      s.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store' });
+      s.end(p === '/sw.js' ? String(b).replace(/const VERSION = '[^']*'/, `const VERSION = '${version}'`) : b);
+    });
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'allow', timezoneId: 'America/Denver' });
+  try {
+    const p = await ctx.newPage();
+    const runs = () => p.evaluate(() => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = e => r(e.data); navigator.serviceWorker.controller.postMessage('version', [c.port2]); })).catch(() => null);   // null as the page goes
+    await p.goto(`http://localhost:${srv.address().port}/#/about`);
+    await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30_000 });
+    await p.reload();
+    await p.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+    await p.waitForTimeout(4500);   // past its first seconds, when a new version's taken unasked
+    version = 'cr-two';
+    await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => { r.update(); }));
+    const reload = p.locator('.updatebar [data-reload]');
+    await expect(reload).toHaveText('Reload', { timeout: 30_000 });
+    expect(await runs()).toBe('cr-one');
+    hung = true;
+    await p.evaluate(() => navigator.serviceWorker.controller.postMessage('check-data'));
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await reload.click();
+    await expect.poll(runs, { timeout: 10_000 }).toBe('cr-two');
+    await expect(p.locator('.updatebar')).toHaveCount(0);
+  } finally { await ctx.close(); srv.closeAllConnections(); srv.close(); }
+});

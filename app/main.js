@@ -782,8 +782,17 @@ async function boot() {
       if (!was) return;   // the first worker, taking a page that had none: nothing changed under it
       if (document.visibilityState !== 'visible') location.reload(); else updateBar();
     });
-    const take = w => { reloading = true; if (w.state === 'installed') w.postMessage('skip-waiting'); else location.reload(); };
-    const waiting = w => { if (!navigator.serviceWorker.controller) return; if (Date.now() - opened < 4000) take(w); else updateBar(() => take(w)); };
+    // The one running is told to drop its downloads as the one waiting is told to take over: the browser holds the change
+    // till they end, and with one hung on a weak signal Reload did nothing.
+    const take = w => {
+      reloading = true;
+      if (w.state !== 'installed') return location.reload();
+      w.postMessage('skip-waiting');
+      for (let t = 0; t < 3000; t += 500) setTimeout(() => navigator.serviceWorker.controller?.postMessage('let-go'), t);   // again and again: the page still up may ask for more
+    };
+    // Tapped, and the change still not come in three seconds: reloaded regardless, and the page opened afresh takes it.
+    const tapped = w => { take(w); setTimeout(() => location.reload(), 3000); };
+    const waiting = w => { if (!navigator.serviceWorker.controller) return; if (Date.now() - opened < 4000) take(w); else updateBar(() => tapped(w)); };
     if (reg.waiting) waiting(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
@@ -822,7 +831,8 @@ function updateBar(go = () => location.reload(), say = 'A new version of Cache R
   bar.className = 'updatebar'; bar.setAttribute('role', 'status');
   bar.innerHTML = html`<span>${say}</span><button class="btn btn-primary" type="button" data-reload>Reload</button><button class="btn btn-ghost btn-icon" type="button" data-close aria-label="Not now">${icon('close', 20)}</button>`;
   const fit = () => window.dispatchEvent(new Event('resize'));   // the map measures its new room
-  bar.querySelector('[data-reload]').onclick = () => go();   // the waiting version told to take over; the page reloads when it has
+  // The waiting version told to take over; the page reloads when it has, and the button says so till then.
+  bar.querySelector('[data-reload]').onclick = e => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Reloading…'; go(); };
   bar.querySelector('[data-close]').onclick = () => { bar.remove(); fit(); };
   document.getElementById('tabs').before(bar);
   fit();
