@@ -3193,6 +3193,33 @@ test('Christmas Day: its card at a stop and at the Center, back at the timetable
   }
 });
 
+test('Christmas Day on home: the day\'s card in the big time\'s place, back at that stop\'s first bus, and no buses said once', PHONE, async ({ page }) => {
+  // Aaron, 25 Dec 2026: the card 'seems to also be worth replacing the time on the opening landing page'. A saved stop
+  // is home's big one: its card, no giant time, no 'No buses today' box above it; a tap opens the stop. With no stop yet
+  // there's no big time: the box, as on any day off. The 26th: no card.
+  await notices(page, () => []);   // Connect's own closure notice, when it's up, is in the box's place
+  const { christmas: y } = await holidays(page);
+  await page.clock.setFixedTime(noon(y + '-12-25'));
+  await open(page);
+  await expect(page.locator('.offday').filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator('.holcard')).toHaveCount(0);
+  const t = await backTimes(page);
+  await page.evaluate(async id => (await import('/app/data.js')).setSaved([id]), t.stop);
+  await page.reload();
+  const hero = page.locator('.hero').filter({ visible: true }).first(), card = hero.locator('.holcard.hol-christmas');
+  await expect(card.locator('.holcard-h')).toHaveText('No buses today');
+  await expect(card.locator('.holcard-back span')).toHaveText(t.atStop.words);
+  await expect(card.locator('.holcard-back b')).toHaveText(t.atStop.time);
+  await expect(page.locator('.hero .giant, .offday').filter({ visible: true })).toHaveCount(0);
+  await card.click();
+  await expect(page).toHaveURL(new RegExp('#/stop/' + t.stop + '$'));
+  await page.clock.setFixedTime(noon(y + '-12-26'));
+  await page.goto('about:blank');
+  await open(page);
+  await expect(page.locator('.hero').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.locator('.holcard')).toHaveCount(0);
+});
+
 // Home on the days and hours its first answer isn't today's (a cold read, 14 Dec 2026), staged by the clock on the real
 // timetable: what the top says, and the Center's line.
 /** Home at an hour ('04:30') of a day ('20261220'), the clock staged and the app opened again on it. */

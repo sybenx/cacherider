@@ -3,6 +3,7 @@
 // stop; without location, the Transit Center pulse, with both systems and one
 // ask for location beneath it. Search lives on its own page.
 import { D, stopNo, nextAt, nextPulse, pulseGroup, nextServiceDay, timesOn, newTimetable, recent, saved, setSaved, search, nearest, stop, distance, systemAlerts, quietWords, stopAlerts, closedRoutes, tripStops, routeOrder, liftHex, holidayOn, offDayWords, agencyRuns, firstFromHub, servicesOn } from '../data.js';
+import { dayCard } from '../holiday.js';
 import { relative, fmtDay, dayFrom, dayDiff, metres, clock, clockText, dayName, now, minsTo, isDue, isGone } from '../time.js';
 import { about, routeName, routeNames, oneEach, html, icon, badge, badges, time, sched, corners, stopRow, side, esc, headsign, liveMark, liveWord, when, wasLine, loopArrival, minsOut, lastTag, fillLater, moved, detourNotice, lively, schedOf, heardName, routeList, routeHref } from '../ui.js';
 import { stopsAway } from '../rt.js';
@@ -59,7 +60,7 @@ function landing(clockNow, app) {
   // (views/test.js) waits till it's answered: one ask at a time.
   const addAsk = installTop();
   if (!addAsk) parts.push(testLine());
-  parts.push(offDayNotice(clockNow));   // a day without buses: the first thing to know, over any notice
+  const offAt = parts.length;   // a day without buses goes here: the first thing to know, over any notice (below: not beside its card)
   parts.push(shortDayNotice(clockNow));
   // One with a link out (a survey, a page of details) is the link, all of it: More says where a tap goes.
   for (const a of systemAlerts(clockNow.ymd)) {
@@ -79,6 +80,8 @@ function landing(clockNow, app) {
   if (atHub) parts.push(hubHero(clockNow));
   else if (heroU !== undefined) parts.push(shuttleHeroBlock(heroU, heroWhy, clockNow));
   else if (stopHero) parts.push(stopHeroBlock(heroSi, heroWhy, clockNow));
+  // Thanksgiving Day and Christmas Day, the big one is the day's card (holiday.js), which says it all: no notice of it too.
+  const off = String(parts[parts.length - 1]).includes('class="holcard') ? '' : offDayNotice(clockNow);
   // Trips saved on the directions page: their ways now, each from the end the rider is at, under the big one (go.js).
   // Nothing at all without one.
   const trips = tripCards(clockNow, geo);
@@ -127,6 +130,7 @@ function landing(clockNow, app) {
   parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}.${isWide() ? html` <a href="#/about">Settings &amp; about</a>` : ''}</div>`);
   const mine = yoursNotice(yours, clockNow);
   if (mine) parts.splice(yoursAt, 0, mine);
+  if (off) parts.splice(offAt, 0, off);   // after `mine`, whose place is counted without it
   return { html: html`<div class="land">${html.raw(parts.join(''))}</div>`.s, mount, title: '' };
 }
 
@@ -270,7 +274,11 @@ function stopHeroBlock(si, why, clockNow) {
   const g = window.__app && window.__app.geo;
   const mine = saved().includes(s.id);   // a saved stop keeps its star, nearest or not
   const way = g ? html`${html.raw(pointerMark(s.lat, s.lon, g, true))} · ` : '';
-  const eye = html`<div class="eye"><span class="eyebrow${mine ? ' savedmark' : ''}">${mine ? icon('star', 12, 1.5, 'currentColor') : ''}${why} · ${way}Stop ${stopNo(s) || s.id}</span>${next[0] && next[0].live ? liveMark(liveWord(next[0])) : sched(next[0])}</div>`;
+  // Thanksgiving Day and Christmas Day, no bus here today: the day's card (holiday.js) in the time's place, as on the
+  // stop's own page, back at this stop's first bus (Aaron, Christmas 2026: 'worth replacing the time on the landing page').
+  const card = next[0] && next[0].day === 0 ? '' : dayCard(clockNow, offDayWords(clockNow.ymd), next[0], 'first bus');
+  const eye = html`<div class="eye"><span class="eyebrow${mine ? ' savedmark' : ''}">${mine ? icon('star', 12, 1.5, 'currentColor') : ''}${why} · ${way}Stop ${stopNo(s) || s.id}</span>${card ? '' : next[0] && next[0].live ? liveMark(liveWord(next[0])) : sched(next[0])}</div>`;
+  if (card) return html`<div class="hero">${eye}<a class="hero-main" href="#/stop/${s.id}"><span class="stopname">${s.name}</span>${card}</a></div>`;
   if (!next.length) {
     const resume = nextServiceDay(clockNow);
     return html`<div class="hero">${eye}<a class="hero-main" href="#/stop/${s.id}"><span class="stopname">${s.name}</span><div class="hero-none">Nothing scheduled${resume && resume !== clockNow.ymd ? html`<span class="sub">Buses resume ${fmtDay(resume, true)}</span>` : ''}</div></a></div>`;

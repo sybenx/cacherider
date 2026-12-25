@@ -1623,6 +1623,7 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 .holcard-back b { margin-left: auto; font: 600 1.5rem/1 var(--font-heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .holcard-more { font-size: 0.8438rem; color: var(--cr-muted); }
 .tcl .holcard { margin-top: 4px; }
+.hero .holcard { margin: 0 0 14px; }
 
 /* ---- The Pumpkin Walk at night (views/pumpkin.js; Claude Design's, templates/pumpkin-walk-explore): its own
    palette in either theme, over a phone's card and a wide screen's page alike. */
