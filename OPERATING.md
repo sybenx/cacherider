@@ -1,0 +1,21 @@
+# Running Cache Rider
+
+**What's live:** the `main` branch on GitHub. Pushing to it updates cacherider.com.
+
+**Pushing:** `git push origin HEAD:main`. If it changes anything a rider gets, every flow is tested first and a failure
+stops the push. Bump `VERSION` in `sw.js` with any change to the app, or installed phones never update.
+
+**The tests** run on the Mac mini, about 6 minutes, and on this Mac (about 17, lid open) if the mini can't be reached.
+A version that passed today isn't tested again. From anywhere in the repository, on the last commit:
+
+| To | Run |
+|---|---|
+| Test everything ahead of a push | `sh tools/smoke/run.sh` |
+| Test one thing | `sh tools/smoke/run.sh HEAD -g 'search'` |
+| Test again though it passed today | `SMOKE_AGAIN=1 sh tools/smoke/run.sh` |
+| Test on this Mac | `SMOKE_HOST=here sh tools/smoke/run.sh` |
+
+After a failure, `tools/smoke/test-results` has a recording of each test that failed. On the mini, everything of the
+tests' is in `~/cacherider-smoke`; it can be deleted and the next run puts it back.
+
+**Undo a release:** `git revert` it, bump `VERSION`, push.
