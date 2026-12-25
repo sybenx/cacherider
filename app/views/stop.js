@@ -179,7 +179,7 @@ export function render({ id, full, run, on }, clockNow) {
   // The day an hour to a column, its times each a way into their run: in a sheet over the page, with an address of
   // its own (?run=trip&on=day), so Back closes it.
   const pick = run !== undefined && run !== '' ? { trip: +run } : { trip: null };
-  parts.push(restOfDay(si, next, clockNow, pick));
+  parts.push(restOfDay(si, next, clockNow, pick, on));
   // The run is drawn on the map itself: beside the panel on a wide screen, above the sheet on a phone or a tablet.
   const sheet = pick.trip !== null ? runSheet(si, next, clockNow, pick.trip, on || clockNow.ymd) : null;
   return { html: html`<div class="phone-stop stop-page" data-stop="${s.id}">${html.raw(parts.join(''))}</div>`, title: s.name, mount, keepScroll: true, sheet, run: sheet ? sheetRun() : null };
@@ -213,6 +213,8 @@ function mount(el) {
   wirePointers(el, app);
   const page = el.querySelector('.phone-stop');
   if (page) {
+    // Another day's times, in place: Back is still the page before this one.
+    for (const a of page.querySelectorAll('.ds-days a')) a.onclick = e => { e.preventDefault(); replaceTo(a.getAttribute('href')); };
     const at = (trip, on) => `#/stop/${page.dataset.stop}?run=${trip}&on=${on}`;
     page.onclick = e => {
       const b = e.target.closest('[data-trip]');

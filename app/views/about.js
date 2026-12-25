@@ -11,12 +11,10 @@ import { canPush, needsHome, pushSub, pushOn, pushOff, PUSH_FAILED } from '../pu
 
 export function render({ section }, clockNow) {
   const left = html`<div class="backbar"><a class="btn btn-ghost" href="#/" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Stops</a></div>
-    <div class="head"><span class="eyebrow">Unofficial</span><h1>Cache Rider</h1></div>
-    <div class="pad" style="font-size:1rem;line-height:1.5">
-      <p>A schedule app for ${D.agency.brand}, the ${D.agency.name} bus. Made by a rider, not by the agency.</p>
-      <a class="btn btn-secondary" href="${feedbackHref()}">${icon('mail', 20)}Send feedback</a>
-      <p class="muted" style="font-size:0.8125rem;margin-top:8px">Found a wrong time or a stop in the wrong place? Feedback goes to the person who makes this app, not to ${D.agency.brand}.</p>
-    </div>
+    <div class="head"><h1>Settings &amp; about</h1></div>
+    <div class="section" id="alerts">${icon('ban', 16)}Service alerts</div>
+    ${alertsBlock(clockNow, section === 'alerts')}
+    ${notifyRow()}
     <div class="section">${icon('sliders', 16)}Settings</div>
     <div class="setrows">
       <div class="setrow"><div class="col"><span class="t">Light or dark</span></div>${themeButton('theme')}</div>
@@ -37,10 +35,13 @@ export function render({ section }, clockNow) {
       <button class="btn btn-secondary btn-lg blueprint" id="save-map">${corners()}${icon('down', 20)}Save the map for offline</button></div>
 `;
   const others = D.routes.filter(r => r.op);   // another operator's routes, kept by hand (data.js opOf)
-  const right = html`<div class="section" id="alerts">${icon('ban', 16)}Service alerts</div>
-    ${notifyRow()}
-    ${alertsBlock(clockNow)}
-    ${daysOffBlock(clockNow)}
+  const right = html`${daysOffBlock(clockNow)}
+    <div class="section">${icon('info', 16)}About Cache Rider</div>
+    <div class="pad" style="font-size:1rem;line-height:1.5">
+      <p>A schedule app for ${D.agency.brand}, the ${D.agency.name} bus. Made by a rider, not by the agency.</p>
+      <a class="btn btn-secondary" href="${feedbackHref()}">${icon('mail', 20)}Send feedback</a>
+      <p class="muted" style="font-size:0.8125rem;margin-top:8px">Found a wrong time or a stop in the wrong place? Feedback goes to the person who makes this app, not to ${D.agency.brand}.</p>
+    </div>
     <div class="section">${icon('info', 16)}About the times</div>
     <div class="pad muted" style="font-size:0.875rem;line-height:1.5">
       <p><b>Scheduled</b> times are from ${D.agency.brand}'s schedule, updated every night.</p>
@@ -55,7 +56,7 @@ export function render({ section }, clockNow) {
     <div class="fine">Version <span id="build">unknown</span></div>
     <div class="fine">Cache Rider isn't affiliated with ${D.agency.name} (${D.agency.brand})${[...(U && U.agency ? [U.agency] : []), ...others.map(r => r.op.name)].map((x, i, xs) => (i === xs.length - 1 ? ' or ' : ', ') + x).join('')}.</div>`;
   return {
-    title: 'About',
+    title: 'Settings',
     anchor: section === 'alerts' ? 'alerts' : null,   // #/about/alerts lands on the alerts
     html: left.s + right.s,
     mount,
@@ -89,6 +90,7 @@ const MAP_NOTE = 'Save the Cache Valley map so it shows even when you have no si
 const MARK = BASE + 'tiles/.saved', INDEX = BASE + 'tiles/tiles.json';   // the mark: in the map cache only once every tile is
 
 async function mount(el) {
+  const fold = el.querySelector('.alertsfold'); if (fold) fold.ontoggle = () => { alertsOpen = fold.open; };
   fillQRs(el);
   // Which build this page is running: asked of the service worker serving it. It was the newest build kept on the
   // phone (its cache's name), which said v385 while a page open since before ran part of an older one.
@@ -197,7 +199,9 @@ function daysOffBlock(clockNow) {
     ${off.length ? html`<div class="list daysoff-list">${off.map(d => html`<div class="row"><div class="mid"><span class="name">${d.name || 'No buses'}</span></div><div class="end">${fmtDay(d.ymd, true)}${d.ymd.slice(0, 4) !== year ? ' ' + d.ymd.slice(0, 4) : ''}</div></div>`)}</div>` : ''}
     <div class="fine">${never.length ? `${D.agency.brand} doesn't run on ${never.join(' or ')}. ` : ''}Other days off go in its service alerts.</div>`;
 }
-function alertsBlock(clockNow) {
+// The alerts folded or open, as the rider left them: the page is redrawn under them as the feed comes in.
+let alertsOpen = null, alertsAt = '';
+function alertsBlock(clockNow, land) {
   // Newest first: the feed lists them oldest first, so a detour from March topped this week's closures. By when each
   // starts, the feed's own number (it counts up) between two that start together.
   const num = a => +String(a.id).replace(/\D/g, '') || 0;
@@ -205,7 +209,12 @@ function alertsBlock(clockNow) {
   const when = A.fetched ? new Date(A.fetched) : null;
   const upd = when ? `Checked ${when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', hourCycle: is24() ? 'h23' : 'h12' })}` : '';
   if (!al.length) return html`<div class="pad muted" style="font-size:0.875rem"><p>Nothing from ${D.agency.brand} right now. ${upd}</p></div>`;
-  return html`<div class="list">${al.map(a => html`<div class="alertrow"><a class="alerthead" href="#/map/alert/${a.id}">${alertRoutes(a).length ? badges(alertRoutes(a), 24) : ''}<b>${a.title}</b><span class="alertmap">${icon('map', 16)}Map</span></a><p>${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</p>${known(a).length ? html`<p class="muted">Stops: ${known(a).map(id => html`<a href="#/stop/${id}">${D.stops[D.stopById[id]].name}</a>`).reduce((acc, x, i) => acc.concat(i ? [' · ', x] : [x]), [])}</p>` : ''}</div>`)}</div><div class="fine">${upd ? upd + '. ' : ''}Alerts come from ${D.agency.brand}.</div>`;
+  const list = html`<div class="list">${al.map(a => html`<div class="alertrow"><a class="alerthead" href="#/map/alert/${a.id}">${alertRoutes(a).length ? badges(alertRoutes(a), 24) : ''}<b>${a.title}</b><span class="alertmap">${icon('map', 16)}Map</span></a><p>${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</p>${known(a).length ? html`<p class="muted">Stops: ${known(a).map(id => html`<a href="#/stop/${id}">${D.stops[D.stopById[id]].name}</a>`).reduce((acc, x, i) => acc.concat(i ? [' · ', x] : [x]), [])}</p>` : ''}</div>`)}</div><div class="fine">${upd ? upd + '. ' : ''}Alerts come from ${D.agency.brand}.</div>`;
+  // First on the page, and there can be a dozen: more than two are one row that opens, so the settings stay at hand.
+  // Come to from a notice (#/about/alerts), they're open.
+  if (al.length < 3) return list;
+  if (alertsAt !== location.hash) { alertsAt = location.hash; alertsOpen = land; }
+  return html`<details class="alertsfold"${html.raw(alertsOpen ? ' open' : '')}><summary>${al.length} alerts right now${icon('chevDown', 18)}</summary>${list}</details>`;
 }
 // Stops the alert names that are in the timetable; the others are in its words already.
 const known = a => (a.stops || []).filter(id => D.stopById[id] !== undefined);

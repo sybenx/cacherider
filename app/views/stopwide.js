@@ -2,9 +2,10 @@
 // map beside the page where there is one, else on a small map of the sheet's own.
 import { D, stop, tripStops, tripEnd, timesOn, nextTrip, prevTrip, tripRoute, closedRoutes, onRequest, timed, busOf, keptOn } from '../data.js';
 import { rt, busNth, callAt } from '../rt.js';
-import { clock, clockText, clockShort, fmtDay, isGone, now } from '../time.js';
+import { clock, clockText, clockShort, dayFrom, dayName, fmtDay, isGone, now } from '../time.js';
 import { html, raw, esc, badge, lively, headsign, isLoop, icon, heard, heardName, timedMark, routeName, busName, about } from '../ui.js';
 import { isWide } from '../wide.js';
+import { dayKinds, dayRow } from './strip.js';
 
 // The run last laid out, for its map.
 let shown = null;
@@ -124,10 +125,15 @@ function runParts(t, si, ymd, clockNow) {
 /** The day at a stop, an hour to a column, the whole of it, the ones gone muted (the user: 'i'd like to be able to see
  *  the previous times in the day. i think the rest of today maybe should be the whole day all the time'); the next day
  *  with buses once today's are done. A time is a button: its run, from here on, shows under the day. */
-function dayOf(si, next, clockNow) {
+function dayOf(si, next, clockNow, on) {
+  // Another day, asked for: by the timetable alone, all of it still to come.
+  if (on && on !== clockNow.ymd) {
+    const rows = timesOn(si, on).sort((a, b) => a.min - b.min);
+    return rows.length ? { rows, head: fmtDay(on, true), from: 0, today: false, ymd: on } : null;
+  }
   let rows = timesOn(si, clockNow.ymd).map(t => lively({ ...t, day: 0, ymd: clockNow.ymd }));
   let head = 'Today', from = 0, today = true, ymd = clockNow.ymd;
-  if (!rows.some(t => t.min >= clockNow.min) && next[0]) {
+  if (!on && !rows.some(t => t.min >= clockNow.min) && next[0]) {
     rows = timesOn(si, next[0].ymd); from = 0; today = false; ymd = next[0].ymd;
     head = next[0].day === 1 ? 'Tomorrow · ' + fmtDay(next[0].ymd, true) : fmtDay(next[0].ymd, true);
   }
@@ -136,19 +142,33 @@ function dayOf(si, next, clockNow) {
 }
 const depBtn = (t, d, clockNow, on) => `<button type="button" class="hr-dep${d.today && (t.gone || isGone(t, clockNow)) ? ' past' : ''}${on ? ' on' : ''}" data-trip="${t.trip}" data-on="${d.ymd}" aria-pressed="${on ? 'true' : 'false'}">${badge(t.r, 20).s}<span class="${t.live ? 'est' : ''}">${t.live ? '' : about(t.r, t.si)}${esc(clock(t.min).h)}</span></button>`;
 
-/** The day at a stop, an hour to a column, from the current hour; the next day with buses once today's are done.
+/** The last bus of each route that day, by its badge: one line gave the day's very last alone, another route's than
+ *  the one asked about (the Green Loop's, to a rider of the Blue). One route's says its name. */
+function lastsLine(rows, si) {
+  const by = new Map();
+  for (const t of rows) if (!t.cancelled) { const k = routeName(t.r, false), x = by.get(k); if (!x || t.min > x.min) by.set(k, t); }
+  const all = [...by.values()].sort((a, b) => a.r - b.r);
+  if (!all.length) return '';
+  if (all.length === 1) return `<span>Last bus ${about(all[0].r, si)}${clockText(all[0].min)} · ${esc(routeName(all[0].r, false))}</span>`;
+  return `<span class="day-lasts">Last bus ${all.map(t => `<span>${badge(t.r, 20).s}${about(t.r, si)}${esc(clockText(t.min))}</span>`).join('')}</span>`;
+}
+/** The day at a stop, an hour to a column, from the current hour; the next day with buses once today's are done; or a
+ *  weekday, a Saturday or a day of its own, picked (`on`: 'wk', 'sat' or a date), the same buttons as a route's day.
  *  A time is a button for its run, which opens in a sheet over the page (`pick.trip` the one open). */
-export function restOfDay(si, next, clockNow, pick) {
-  const d = dayOf(si, next, clockNow);
-  if (!d) return '';
+export function restOfDay(si, next, clockNow, pick, on) {
+  const days = dayKinds(clockNow).filter(x => !x.off), asked = days.find(x => x.k === on) || days.find(x => x.ymd === on);
+  const ymd = asked ? asked.ymd : /^\d{8}$/.test(on || '') ? on : '';
+  const d = dayOf(si, next, clockNow, ymd);
+  const shownYmd = d ? d.ymd : ymd || clockNow.ymd, dow = dayFrom(shownYmd).dow;
+  const cur = days.find(x => x.ymd === shownYmd) || days.find(x => x.k === (dow === 6 ? 'sat' : 'wk'));
+  const row = days.length > 1 ? dayRow(days, cur, x => '#/stop/' + encodeURIComponent(stop(si).id) + '?on=' + x.k).s : '';
+  if (!d) return ymd ? html`<section class="ws-sec ws-day phone-day"><div class="ws-eye"><span>${fmtDay(ymd, true)}</span></div>${raw(row)}<p class="muted">No buses here on ${dow === 6 ? 'Saturdays' : dayName(ymd)}.</p></section>` : '';
   const { rows, head, today } = d;
   const hours = new Map();
   for (const t of [...rows].sort((a, b) => a.min - b.min)) { const h = Math.floor(t.min / 60); if (!hours.has(h)) hours.set(h, []); hours.get(h).push(t); }   // by when each leaves, a late bus in its place
-  const last = rows.reduce((x, t) => t.min > x.min ? t : x, rows[0]);
   const nowH = Math.floor(clockNow.min / 60);
   const cols = [...hours].map(([h, list]) => `<div class="hr${today && h === nowH ? ' now' : ''}"><span class="hr-h">${esc(clockShort(h * 60))}</span>${list.map(t => depBtn(t, d, clockNow, pick.trip === t.trip)).join('')}</div>`).join('');
-  const lastLine = `Last bus ${about(last.r, si)}${clockText(last.min)} · ${routeName(last.r, false)}`;
-  return html`<section class="ws-sec ws-day phone-day"><div class="ws-eye"><span>${head}</span><span>${lastLine}</span></div><div class="hours">${raw(cols)}</div><p class="day-hint">Tap a time for its stops from here on.</p></section>`;
+  return html`<section class="ws-sec ws-day phone-day"><div class="ws-eye"><span>${head}</span>${raw(lastsLine(rows, si))}</div>${raw(row)}<div class="hours">${raw(cols)}</div><p class="day-hint">Tap a time for its stops from here on.</p></section>`;
 }
 
 // ---- the run: a sheet over the stop page, with its own address (…?run=trip&on=day), so Back closes it
@@ -157,7 +177,9 @@ export function restOfDay(si, next, clockNow, pick) {
  *  day's times were a row under the title to scroll: four of thirty in view, and the question is nearly always the
  *  next bus or the one before (the stop's page behind has the whole day). */
 export function runSheet(si, next, clockNow, trip, on) {
-  const d = dayOf(si, next, clockNow);
+  // The day it's on: a Saturday's run, from a route's all-day view on a weekday, wasn't among today's or the next few,
+  // and the page opened with no run on it.
+  const d = /^\d{8}$/.test(on) ? dayOf(si, next, clockNow, on) : null;
   const t = (d && d.ymd === on && d.rows.find(x => x.trip === trip)) || next.find(x => x.trip === trip && x.ymd === on);
   if (!t) return null;
   const p = runParts(t, si, on, clockNow);

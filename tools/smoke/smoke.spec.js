@@ -125,7 +125,10 @@ test('home: the Center line, the shuttle line, the routes', async ({ page }, inf
   await expect(page.locator('a[href="#/map/usu"]')).toBeVisible();
   if (phone(info)) await expect(page.locator('a[href="#/routes"]')).toBeVisible();
   else await expect(page.locator('a[href^="#/map/route/"]').filter({ visible: true }).first()).toBeVisible();   // wide: the chips
-  await expect(page.getByRole('link', { name: /Settings & about/ })).toBeVisible();
+  // Settings: the gear at the top of a phone, the line at the foot of a wide screen's panel; one or the other, not both.
+  await expect(page.locator('a[href="#/about"]').filter({ visible: true })).toHaveCount(1);
+  if (phone(info)) await page.getByRole('link', { name: 'Settings', exact: true }).click(); else await page.getByRole('link', { name: /Settings & about/ }).click();
+  await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeVisible();
 });
 
 test('home: a detour at one of your stops, at the top', PHONE, async ({ page }) => {
@@ -3644,6 +3647,49 @@ test('stop: the whole day an hour to a column, the gone ones too; a loop\'s time
   await expect(page.locator('#runsheet .rs-bus').filter({ visible: true })).toHaveText(new RegExp('^' + pick.spoken + ' \\d'));
 });
 
+test('stop: another day\'s times by its buttons, a Saturday\'s run from there and from a route\'s day, each route\'s own last bus', PHONE, async ({ page }) => {
+  // Testers never found a stop's Saturday times (2026-12-25), and a Saturday's run tapped in a route's all-day view
+  // opened today's buses with no run on it. A Tuesday, 10 AM, with a Saturday as usual in the fortnight after.
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
+  const tue = new Date(); tue.setDate(tue.getDate() + ((2 - tue.getDay() + 7) % 7 || 7)); tue.setHours(10, 0, 0, 0);
+  await page.clock.setFixedTime(tue);
+  await open(page, '#/hub');
+  const pick = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), u = await import('/app/ui.js'), st = await import('/app/views/strip.js');
+    const c = t.now(), sat = st.dayKinds(c).find(x => x.k === 'sat');
+    if (!sat) return null;
+    const text = x => t.clockText(x.min).replace(/\s/g, ' ');
+    for (const [si, s] of d.D.stops.entries()) {
+      if (s.hub || s.out) continue;
+      const today = d.timesOn(si, c.ymd), rows = d.timesOn(si, sat.ymd), names = new Set(today.map(x => u.routeName(x.r, false)));
+      if (names.size < 2 || !rows.length || d.closedRoutes(si, c.ymd).size) continue;
+      const lasts = [...names].map(n => text(today.filter(x => u.routeName(x.r, false) === n).reduce((a, b) => b.min > a.min ? b : a)));
+      const r = rows.find(x => x.trip !== undefined);
+      return { id: s.id, ymd: sat.ymd, n: rows.length, lasts, short: d.D.routes[r.r].short };
+    }
+    return null;
+  });
+  test.skip(!pick, 'no usual Saturday in the next two weeks');
+  await go(page, '#/stop/' + pick.id);
+  const day = page.locator('.phone-day').filter({ visible: true }).first();
+  await expect(day.locator('.day-lasts > span')).toHaveCount(pick.lasts.length);
+  const said = (await day.locator('.day-lasts').innerText()).replace(/\s+/g, ' ');
+  for (const l of pick.lasts) expect(said).toContain(l);
+  await day.locator('.ds-days a', { hasText: 'Saturday' }).click();
+  await expect(day.locator('.ws-eye span').first()).toHaveText(/^Sat/i);
+  await expect(day.locator('.hr-dep')).toHaveCount(pick.n);
+  await day.locator('.hr-dep').first().click();
+  await expect(page).toHaveURL(new RegExp('run=\\d+&on=' + pick.ymd));
+  await expect(page.locator('#runsheet .run-stop').filter({ visible: true }).first()).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\?on=sat$/);
+  await expect(day.locator('.hr-dep')).toHaveCount(pick.n);
+  await go(page, '#/map/route/' + pick.short + '?day=1&on=sat');
+  await page.locator('.routeday a[href*="run="]').first().click({ force: true });
+  await expect(page).toHaveURL(new RegExp('run=\\d+&on=' + pick.ymd));
+  await expect(page.locator('#runsheet .run-stop').filter({ visible: true }).first()).toBeVisible();
+});
+
 test('stop: a run opens on the Transit Center it left and ends at the Transit Center it gets in to', PHONE, async ({ page }) => {
   // The user: 'next clicking on any bus, the top of the list should have the transit center, and so should teh bottom.
   // so i can see when it will get to the transit center'. 55 North Main at midday on a day with buses: a loop's run
@@ -4416,6 +4462,28 @@ test('Aggie Shuttle: campus, a loop, a stop on it', PHONE, async ({ page }) => {
   await expect(page).toHaveURL(/#\/usu\/route\//);
   const stopRow = page.locator('a[href^="#/usu/"]:not([href^="#/usu/route/"])').filter({ visible: true }).first();
   if (await stopRow.count()) { await stopRow.click(); await expect(page).toHaveURL(/#\/usu\/(?!route)/); }
+});
+
+test('settings: the alerts first; more than two in one row, open when come to from a notice', PHONE, async ({ page }) => {
+  let n = 1;
+  const relay = { T: Math.floor(Date.now() / 1000), feed: null, alerts: () => shut.slice(0, n) }, shut = [];
+  await stageRelay(page, relay);
+  await open(page);
+  const s = await page.evaluate(async () => { const d = await import('/app/data.js'), s = d.D.stops.find(s => !s.hub && s.routes.length && !s.out); return [s.id, s.routes.map(ri => d.D.routes[ri].short)]; });
+  for (let i = 0; i < 4; i++) shut.push(stopClosure(relay, '9900' + i, s[1], [s[0]]));
+  n = 4;
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 });
+  await go(page, '#/about');
+  const fold = page.locator('.alertsfold');
+  await expect(fold.locator('summary')).toHaveText(/^\d+ alerts right now$/);
+  await expect(page.locator('.alertrow').first()).toBeHidden();
+  await expect(page.locator('#theme')).toBeInViewport();   // the settings still at hand
+  await fold.locator('summary').click();
+  await expect(page.locator('.alertrow').first()).toBeVisible();
+  await go(page, '#/');
+  await go(page, '#/about/alerts');
+  await expect(page.locator('.alertrow').first()).toBeVisible();
 });
 
 test('alerts and detours: the list, one on the map', PHONE, async ({ page }) => {

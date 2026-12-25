@@ -52,6 +52,7 @@ function landing(clockNow, app) {
   const [dow, date, mon] = fmtDay(clockNow.ymd).split(' ');
   const parts = [html`<div class="land-top m-only"><span class="wordmark">Cache Rider</span><span class="land-right"><span class="land-date">${dow} <span class="muted">${mon} ${date}</span></span>
     <button class="btn btn-ghost btn-icon" id="near" type="button" aria-label="${geo ? 'Location on · turn off' : 'Sort stops by distance'}" aria-pressed="${geo ? 'true' : 'false'}" title="${geo ? 'Location on' : 'Near me'}">${icon('near', 22)}</button>
+    <a class="btn btn-ghost btn-icon" href="#/about" aria-label="Settings" title="Settings">${icon('gear', 22)}</a>
 </span></div>`];   // the page's own box is the way in to search, always there: one search, not two
   // On a phone's browser, the first ask: Add to the home screen (main.js installTop). Under what's wrong today (the
   // alerts, a detour at the rider's own stop spliced in at yoursAt), over everything else. The ask to test the Play app
@@ -121,7 +122,9 @@ function landing(clockNow, app) {
   if (nt) parts.push(html`<div class="notice">${icon('calendar', 16)}<span>New timetable starts <b>${fmtDay(nt)}</b></span></div>`);
   parts.push(detourNotice(clockNow));
   if (sv.length) parts.push(installCard());   // off a phone, the offer waits until a rider has saved a stop: proof it's their app
-  parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}. <a href="#/about">Settings &amp; about</a></div>`);
+  // Settings is the gear at the top on a phone (it was this line, a screen and more down: testers looked for a gear
+  // first, 2026-12-25); beside a wide screen's map there's no such top, and it's here.
+  parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}.${isWide() ? html` <a href="#/about">Settings &amp; about</a>` : ''}</div>`);
   const mine = yoursNotice(yours, clockNow);
   if (mine) parts.splice(yoursAt, 0, mine);
   return { html: html`<div class="land">${html.raw(parts.join(''))}</div>`.s, mount, title: '' };
