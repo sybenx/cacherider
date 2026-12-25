@@ -1,7 +1,7 @@
 // The Transit Center as a board: the next time the numbered routes leave together and which of their buses are
 // in, the two loops, and every departure in the next hour. The bays are the map's: at high zoom on the Center each
 // bay's stop wears its route's badge with where its bus is (bays() below), and a tap on one picks that route here.
-import { D, A, nextPulse, nextFromHub, servicesOn, distance, timesOn, lastTripOn, tripEnd, opOf, familyKey, closedRoutes, lastRun, offDayWords, keptOn, agencyRuns, holidayOn, busOf, prevTrip, nextTrip, staysOn, tripStops, tripRoute } from '../data.js';
+import { D, A, nextPulse, nextFromHub, servicesOn, distance, timesOn, lastTripOn, tripEnd, opOf, familyKey, closedRoutes, lastRun, offDayWords, keptOn, agencyRuns, holidayOn, busOf, prevTrip, nextTrip, staysOn, tripStops, tripRoute, nextServiceDay, firstFromHub } from '../data.js';
 import { relative, dayName, clock, now, dayFrom, clockText, clockShort, minsTo, isGone, fmtDay, howOften, clockAnd } from '../time.js';
 import { html, esc, icon, badge, routeName, time, corners, schedOf, lastTag, routeBadgeLink, headsign, liveWord, wasLine, detourNotice, daysOffNote, cancelledRow, routeNames, lively, moved, busName, busCode } from '../ui.js';
 import { dayCard } from '../holiday.js';
@@ -272,10 +272,16 @@ function connections(ks, st, p, clockNow) {
 const leavingAt = (ks, p) => ks.filter(k => routesOf(k).some(ri => D.hub.bays.some(b => b.routes.includes(ri) && timesOn(b.stop, p.ymd).some(t => t.r === ri && t.min === p.min))));
 /** A route's run in a group today, at its bay's row for that minute, with the feed's word. */
 const runIn = (k, p) => routesOf(k).flatMap(ri => D.hub.bays.filter(b => b.routes.includes(ri)).flatMap(b => timesOn(b.stop, p.ymd).filter(t => t.r === ri && t.min === p.min))).map(t => lively({ ...t, day: 0, ymd: p.ymd }))[0];
+/** Thanksgiving Day's and Christmas Day's card (holiday.js), else '': back at the first bus to leave here, alone or
+ *  with others. It gave the first group's 10:30 with the 15 gone at 9:30, and 'first pulse' said nothing to a rider. */
+function backCard(clockNow) {
+  const ymd = nextServiceDay(clockNow), first = ymd && firstFromHub(ymd);
+  return dayCard(clockNow, offDayWords(clockNow.ymd), first && { ymd, min: first.min }, 'first bus');
+}
 function together(st, clockNow) {
   let p = nextPulse(1, clockNow)[0];
-  // Thanksgiving Day and Christmas Day: the day's card (holiday.js) in the countdown's place, back at the first pulse.
-  const card = dayCard(clockNow, offDayWords(clockNow.ymd), p, 'first pulse');
+  // Thanksgiving Day and Christmas Day: the day's card in the countdown's place.
+  const card = backCard(clockNow);
   if (card) return card;
   const ks = [...new Set((D.hub.pulseRoutes || []).map(keyOf))].filter(k => st[k]);
   // A group whose minute has gone by with half its runs or more still to leave (late, by the feed's word) is still the
@@ -542,7 +548,7 @@ function boardBody(st, clockNow) {
   // Nothing in the hour: why, when it's the day that's done (or never started: a Sunday, Thanksgiving, by its name).
   const ranToday = D.hub.bays.some(b => timesOn(b.stop, clockNow.ymd).length);
   const title = soon ? '' : rows[0] && rows[0].t.day === 0 ? html`<div class="tcl-note">Nothing leaves in the next hour.</div>`
-    : !ranToday && dayCard(clockNow, offDayWords(clockNow.ymd), nextPulse(1, clockNow)[0], 'first pulse')   // Thanksgiving Day, Christmas Day (holiday.js)
+    : !ranToday && backCard(clockNow)   // Thanksgiving Day, Christmas Day
       || html`<div class="tcl-note"><b>${ranToday ? 'No more buses today' : 'No buses today'}</b>${ranToday ? '' : ' · ' + offDayWords(clockNow.ymd)}</div>`;
   // The rest of the day behind a tap; another day's (today's all gone), out, under its own heading.
   const day = restOfDay(st, clockNow), later = !!day && !/The rest of today/.test(day.s || day);
