@@ -96,9 +96,11 @@ async function someBus(page) {
   const bus = page.locator('.maplibregl-marker.bus:not(.shuttle):not(.stacked):not(:has(> .bus-n))').first();
   try { await bus.waitFor({ state: 'attached', timeout: 15_000 }); return bus; } catch { return null; }
 }
-/** A real stop's id, from the home page's rows. */
+/** A real stop's id, from the home page's rows; on a day without buses home has none, and it's the timetable's first. */
 async function someStop(page) {
   await go(page, '#/');
+  const off = await page.evaluate(async () => { const d = await import('/app/data.js'), t = await import('/app/time.js'); return d.agencyRuns(t.now().ymd) ? null : d.D.stops.find(s => !s.hub && !s.out && s.routes.length).id; });
+  if (off) return off;
   const a = page.locator('a[href^="#/stop/"]').filter({ visible: true }).first();
   await expect(a).toBeVisible();
   return (await a.getAttribute('href')).replace('#/stop/', '').split('?')[0];
@@ -846,10 +848,16 @@ test('home: trips saved on the directions page, under the big stop: the one from
   await expect(rows.locator('.name')).toHaveText('To 45 West 1200 South');
 });
 
+/** A day without buses has a line saying so over a phone's map, where a tap would land on it: closed, by its ×. */
+async function shutNotice(page) {
+  const x = page.locator('#mapnotice .nm-x').filter({ visible: true });
+  if (await x.count()) { await x.click(); await expect(x).toHaveCount(0); }
+}
 /** A click on the map where nothing is: zoomed out to the valley (the routes drawn small, in town), then the fields at
  *  the edge of the map that shows: clear of a wide screen's panel, the search bar, and a phone's card over the map's
  *  foot (a click there was on the card). */
 async function clickNothing(page, how = 'click') {
+  await shutNotice(page);
   // the card measured once it's done sliding in (a third of a second), or a click meant beside it lands on it
   await page.waitForFunction(() => { const c = document.querySelector('#mapcard'); return !c || c.getAnimations().every(a => a.playState !== 'running'); }, null, { polling: 100, timeout: 5000 }).catch(() => {});
   const map = await page.locator('#map').boundingBox(), side = await page.locator('#side').boundingBox();
@@ -1202,7 +1210,7 @@ test('the Center\'s map: the pointer on a route (its line, its bay\'s badge) lig
     return null;
   }));
   test.skip(!p, 'no numbered route leaving in the hour this week');
-  const t = Math.floor(Date.now() / 1000);
+  const t = await page.evaluate(() => Math.floor(Date.now() / 1000));   // the page's clock: onBusDay may have moved it
   feed = { t, trips: {}, buses: [{ id: '9121', label: '9121', trip: p.trip, lat: p.lat, lon: p.lon, bearing: 90, speed: 5, ts: t - 2 }] };
   await go(page, '#/hub');
   await mapReady(page);
@@ -1278,13 +1286,15 @@ test('which of its route\'s buses a bus is: on its card (Blue 2), and found by i
     return out;
   }).then(p => p.loop ? p : null));
   test.skip(!p, 'no loop runs two buses this week');
-  const t = Math.floor(Date.now() / 1000), bus = (label, x, dlat = 0) => ({ id: label, label, trip: x.trip, lat: x.lat + dlat, lon: x.lon, bearing: 90, speed: 5, ts: t - 2 });
+  const t = await page.evaluate(() => Math.floor(Date.now() / 1000)),   // the page's clock: onBusDay may have moved it
+    bus = (label, x, dlat = 0) => ({ id: label, label, trip: x.trip, lat: x.lat + dlat, lon: x.lon, bearing: 90, speed: 5, ts: t - 2 });
   const short = await page.evaluate(async () => (await import('/app/data.js')).D.routes.map(r => r.short).find(s => /^\d{1,2}$/.test(s)));
   feed = { t, trips: {}, buses: [bus('9101', p.loop), ...(p.num ? [bus('9102', p.num)] : []), bus('9103', { ...p.loop, trip: short + '_9999' }, 0.004)] };
   const loopLabel = p.loop.spoken + ' 2';   // 'Blue 2', as dispatch says it: one name for it, the card's and the search's
   // Its card: the vehicle's number above, which of its route's buses it is under the route's name.
   await go(page, '#/map');
   await mapReady(page);
+  await expect(page.locator('.maplibregl-marker.bus[title*="bus 9101"]')).toBeAttached({ timeout: 40_000 });   // in from the feed: asked for before it was, its card never opened
   await go(page, '#/map/bus/c%3A9101');
   const card = page.locator('#mapcard.open').filter({ visible: true });
   await expect(card.locator('.eyebrow').first()).toContainText('Bus 9101');
@@ -1367,7 +1377,7 @@ test('POOL ends with the buses on a day they end early', PHONE, async ({ page })
   const pick = await page.evaluate(async () => {
     const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
     // a weekday, POOL's usual hours past the early end; the day a week before it as ever
-    const eve = Object.keys(d.D.short || {}).sort().find(y => y > c.ymd && d.POOL && d.POOL.week && (d.POOL.week[(t.dayFrom(y).dow + 6) % 7] || [])[1] > d.D.short[y].end);
+    const eve = Object.keys(d.D.short || {}).sort().find(y => y > c.ymd && !d.D.short[t.dayFrom(y, -7).ymd] && d.POOL && d.POOL.week && (d.POOL.week[(t.dayFrom(y).dow + 6) % 7] || [])[1] > d.D.short[y].end);
     return eve && { eve, end: d.D.short[eve].end, span: d.poolSpan(eve), week: d.poolSpan(t.dayFrom(eve, -7).ymd), off: d.poolSpan(t.dayFrom(eve, 1).ymd), words: d.poolHours(eve), usual: d.POOL.hours, usually: d.poolHours(t.dayFrom(eve, -7).ymd), id: d.POOL.stops.find(s => !s.gone).id };
   });
   test.skip(!pick, 'no short day ahead, or no POOL');
@@ -1431,7 +1441,13 @@ for (const [day, want] of [['a Saturday', 6], ['a weekday', 2]]) test('the map\'
 
 test('the map\'s lines: a road the last bus has been by faded whole, no dash of colour left at its stops', PHONE, async ({ page }) => {
   await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());   // by the timetable
-  await page.clock.setFixedTime(new Date('2026-12-19T18:32:00-07:00'));   // a Saturday's half runs just out
+  // The next usual Saturday, its half runs just out (a date written here went out of the timetable)
+  await open(page);
+  const sat = await page.evaluate(async () => { const t = await import('/app/time.js'), st = await import('/app/views/strip.js'), s = st.dayKinds(t.now()).find(x => x.k === 'sat'); return s && s.ymd; });
+  test.skip(!sat, 'no usual Saturday in the next two weeks');
+  const noon = new Date(`${sat.slice(0, 4)}-${sat.slice(4, 6)}-${sat.slice(6)}T12:00:00-07:00`), h = +noon.toLocaleString('en-US', { timeZone: 'America/Denver', hour: 'numeric', hourCycle: 'h23' });
+  await page.clock.setFixedTime(new Date(+noon + (6.5 * 60 + 2 - (h - 12) * 60) * 60_000));   // 6:32 PM there, summer or winter
+  await page.goto('about:blank');
   await open(page, '#/map');
   await mapReady(page);
   await expect.poll(() => page.evaluate(() => { const s = window.__map && window.__map.getStyle().sources.lines; return s ? s.data.features.filter(f => f.properties.done).length : 0; })).toBeGreaterThan(0);
@@ -1654,6 +1670,7 @@ test('the Center: a route whose bus goes on as another says which and when; the 
 test('the Center\'s compass: north up and south up, one to the other', PHONE, async ({ page }) => {
   await open(page, '#/hub');
   await mapReady(page);
+  await shutNotice(page);
   const btn = page.locator('.northbtn').filter({ visible: true }).first();
   await expect(btn).toBeVisible();
   const said = [];
@@ -3333,7 +3350,8 @@ test('a new timetable is announced, never a day that ends early; at a stop only 
   await open(page);
   const pick = await page.evaluate(async () => {
     const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
-    const eve = Object.keys(d.D.short || {}).sort().find(y => y > c.ymd);
+    // far enough on that the usual day before it is still ahead: the week after Christmas Eve, New Year's Eve's wasn't in the timetable
+    const eve = Object.keys(d.D.short || {}).sort().find(y => t.dayFrom(y, -9).ymd >= c.ymd);
     if (!eve) return null;
     let k = 1; while (t.dayFrom(eve, k).dow !== 1) k++;
     let b = 9; while (!d.agencyRuns(t.dayFrom(eve, -b).ymd)) b++;
