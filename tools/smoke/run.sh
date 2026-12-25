@@ -35,7 +35,7 @@ if [ "$host" != here ]; then
   ssh="ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
   if $ssh "$host" "mkdir -p cacherider-smoke/$run && tar -xzf - -C cacherider-smoke/$run" < "$pack" \
      && $ssh "$host" "cat > cacherider-smoke/$run/on-host.sh" < "$here/on-host.sh"; then
-    echo "Smoke test: $short, on $host…"
+    echo "Smoke test: $short, on ${host}…"
     args=; for a in "$@"; do args="$args '$(printf %s "$a" | sed "s/'/'\\\\''/g")'"; done
     # A terminal there (-tt), so this end stopped (Ctrl-C, the lid shut) hangs up on the run and it goes too.
     $awake $ssh -tt "$host" "sh cacherider-smoke/$run/on-host.sh '$short from $(basename "$root")'$args" < /dev/null
