@@ -138,7 +138,8 @@ svg { display: block; flex: none; }
   /* the panel on the right (Settings, this computer): the map's card, notice and buttons across from it */
   [data-panel="right"] #side { left: auto; right: 0; border-right: 0; border-left: 1px solid var(--cr-line); }
   [data-panel="right"] #body.map-open #side { transform: translateX(100%); }
-  [data-panel="right"] #body:not(.map-open) .mapnotice { left: 12px; right: calc(var(--side-w, 420px) + 12px); }
+  [data-panel="right"] #body .mapnotice { left: 60px; }   /* the buttons are on this side */
+  [data-panel="right"] #body:not(.map-open) .mapnotice { left: 60px; right: calc(var(--side-w, 420px) + 12px); }
   [data-panel="right"] .mapcard { right: auto; left: 16px; }
   [data-panel="right"] #map .maplibregl-ctrl-top-right, [data-panel="right"] #map .maplibregl-ctrl-bottom-right { right: auto; left: 0; }
   [data-panel="right"] #map .maplibregl-ctrl-top-right .maplibregl-ctrl { float: left; margin: 10px 0 0 10px; }
@@ -669,7 +670,7 @@ a.row:hover, .row.tap:hover { background: var(--cr-hover); }
 /* ── map ───────────────────────────────────────────────────────────────── */
 #map { position: absolute; inset: 0; }
 #map canvas { outline: none; }
-@media (max-width: 839px) { #map .maplibregl-ctrl-top-right { top: 60px; } }   /* a phone's compass, under the search bar */
+@media (max-width: 839px) { #map .maplibregl-ctrl-top-right { top: calc(60px + var(--notice-h, 0px)); } }   /* a phone's compass, under the search bar and, on a day without buses, the line saying so (map.js notice) */
 .mapbar { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; gap: 8px; z-index: 450; }
 .mapbar .search { flex: 1; }
 .mapbar .input { height: 50px; font-size: 1rem; padding-left: 44px; box-shadow: var(--shadow-md); border-color: color-mix(in srgb, var(--color-text) 30%, transparent); }
@@ -742,6 +743,7 @@ a.row:hover, .row.tap:hover { background: var(--cr-hover); }
   .mapbar { display: none; }
   .mapresults, .mapnotice { top: 12px; }
   .mapbar, .mapresults, .mapnotice { max-width: 480px; }
+  .mapnotice { right: 60px; }   /* clear of the map's buttons, on a screen too narrow for both */
   .mapcard { max-width: 480px; left: auto; right: 16px; bottom: 16px; border: 1px solid var(--cr-line); }
 }
 

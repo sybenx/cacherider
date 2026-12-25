@@ -3255,6 +3255,8 @@ export function selectPool(id, app) {
 function notice(clockNow) {
   const n = col.querySelector('#mapnotice');
   if (!n) return;
+  // A phone's compass sits under it, however tall it is (one line, or opened): it was on top of the compass.
+  if (!n._size) { n._size = new ResizeObserver(() => { const h = n.offsetHeight; col.style.setProperty('--notice-h', h ? h + 4 + 'px' : '0px'); }); n._size.observe(n); }
   if (agencyRuns(clockNow.ymd)) { n.innerHTML = ''; return; }
   const resume = nextServiceDay(clockNow);
   // The first buses of that day from the Transit Center, and when most routes are running (routes leaving together):

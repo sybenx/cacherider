@@ -1670,7 +1670,6 @@ test('the Center: a route whose bus goes on as another says which and when; the 
 test('the Center\'s compass: north up and south up, one to the other', PHONE, async ({ page }) => {
   await open(page, '#/hub');
   await mapReady(page);
-  await shutNotice(page);
   const btn = page.locator('.northbtn').filter({ visible: true }).first();
   await expect(btn).toBeVisible();
   const said = [];
@@ -1679,6 +1678,30 @@ test('the Center\'s compass: north up and south up, one to the other', PHONE, as
   expect(said.every(x => /^(North up|South up)/.test(x))).toBe(true);
   expect(said[0]).not.toBe(said[1]);
   expect(said[0]).toBe(said[2]);
+});
+
+test('a day without buses: the line saying so over the map is clear of the map\'s buttons, closed and opened', async ({ page }, info) => {
+  // On a phone at the Center it was on top of the compass (2026-12-25); on a tablet, or with the panel on the right, on
+  // the buttons in the corner. The next day off, noon.
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
+  await open(page);
+  const off = await page.evaluate(async () => { const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now(); for (let k = 1; k < 9; k++) { const x = t.dayFrom(c.ymd, k); if (!d.agencyRuns(x.ymd)) return x.ymd; } return null; });
+  expect(off, 'a Sunday, at least').toBeTruthy();
+  await page.clock.setFixedTime(new Date(`${off.slice(0, 4)}-${off.slice(4, 6)}-${off.slice(6)}T19:00:00Z`));
+  for (const side of phone(info) ? ['left'] : ['left', 'right']) {
+    if (!phone(info)) await page.setViewportSize({ width: 860, height: 1000 });
+    await page.evaluate(v => localStorage.setItem('cr-panel', v), side);
+    await page.goto('about:blank');
+    await open(page, '#/hub');
+    await mapReady(page);
+    const line = page.locator('#mapnotice .notice-min'), btns = page.locator('.maplibregl-ctrl-top-right button').filter({ visible: true });
+    await expect(line).toBeVisible();
+    const clear = async () => { const n = await line.boundingBox(), all = await btns.evaluateAll(es => es.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })); return all.length > 0 && all.every(b => b.x >= n.x + n.width || b.x + b.width <= n.x || b.y >= n.y + n.height || b.y + b.height <= n.y); };
+    await expect.poll(clear, side + ', one line').toBe(true);
+    await line.locator('.nm-text').click();
+    await expect(line).toHaveClass(/\bopen\b/);
+    await expect.poll(clear, side + ', opened').toBe(true);
+  }
 });
 
 test('a spot picked on the map for where you are: from the home page, and kept after a reload', async ({ page }) => {
