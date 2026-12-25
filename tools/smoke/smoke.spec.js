@@ -2638,7 +2638,7 @@ async function holidays(page) {
   return { thanksgiving: tg(y), christmas: x, xmas1 };
 }
 /** A stop with buses after today, and its first after today as a stop's card says it ('Back Saturday · first bus',
- *  '10:15 AM'), by the timetable; and the Center's first pulse after today, as its card says it. `hubRuns`: a bus leaves
+ *  '10:15 AM'), by the timetable; and the first of the agency's buses out of the Center on the next day it runs, as its card says it (not its first group's: the 15 goes an hour before). `hubRuns`: a bus leaves
  *  the Center today all the same, another operator's (tools/prt.json keeps PRT's holidays by hand, a year at a time:
  *  its 2027 ones weren't posted yet in November 2026), so its board has that bus, not the card. */
 async function backTimes(page) {
@@ -2646,7 +2646,9 @@ async function backTimes(page) {
     const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
     const say = (b, what) => ({ words: 'Back ' + t.dayName(b.ymd) + ' · ' + what, time: t.clockText(b.min) });
     const si = d.D.stops.findIndex((s, i) => !s.hub && !s.out && s.routes.length && d.nextAt(i, 7, c).some(x => x.day > 0));
-    return { stop: d.D.stops[si].id, atStop: say(d.nextAt(si, 7, c).find(x => x.day > 0), 'first bus'), atHub: say(d.nextPulse(1, c)[0], 'first pulse'),
+    let k = 1; while (k < 14 && !d.agencyRuns(t.dayFrom(c.ymd, k).ymd)) k++;
+    const ymd = t.dayFrom(c.ymd, k).ymd, hub = { ymd, min: Math.min(...d.D.stops.flatMap((s, i) => s.hub ? d.timesOn(i, ymd) : []).filter(x => !d.opOf(x.r)).map(x => x.min)) };
+    return { stop: d.D.stops[si].id, atStop: say(d.nextAt(si, 7, c).find(x => x.day > 0), 'first bus'), atHub: say(hub, 'first bus'),
       hubRuns: d.D.hub.bays.some(b => d.timesOn(b.stop, c.ymd).length > 0) };
   });
 }
@@ -2719,10 +2721,10 @@ async function tgCard(page, t, said) {
   }
 }
 
-test('Thanksgiving Day: its card at a stop and at the Center, back at the timetable\'s first bus and first pulse', PHONE, async ({ page }) => {
+test('Thanksgiving Day: its card at a stop and at the Center, back at the timetable\'s first bus', PHONE, async ({ page }) => {
   // Thanksgiving Day: 'No buses today', 'Connect doesn't run on Thanksgiving Day. Happy Thanksgiving!', and when
   // they're back, from the timetable, never written in: at a stop its first bus after today, at the Center the first
-  // pulse (the feed of 2026 took that Friday off too, so it was Saturday's). In the plain callout's place.
+  // out (the feed of 2026 took that Friday off too, so it was Saturday's). In the plain callout's place.
   const { thanksgiving: tg } = await holidays(page);
   await page.clock.setFixedTime(noon(tg));
   await open(page);
@@ -3196,10 +3198,10 @@ test('Real snow: under the map\'s buttons, never a tap\'s, falling, and none wit
   await expect.poll(() => snowing(page)).toEqual({ on: true, shown: false });
 });
 
-test('Christmas Day: its card at a stop and at the Center, back at the timetable\'s first bus and first pulse; the 26th the lights and no card, the 27th none', PHONE, async ({ page }) => {
+test('Christmas Day: its card at a stop and at the Center, back at the timetable\'s first bus; the 26th the lights and no card, the 27th none', PHONE, async ({ page }) => {
   // Christmas Day: the sketch's snowy night and two buses asleep under the Center's roof, 'No buses today', 'Connect
   // doesn't run on Christmas Day. Merry Christmas!', and when they're back from the timetable (in 2026, Saturday's
-  // first pulse). The 26th, the season's last day: the lights, no card (the buses running, or the plain 'No buses
+  // first bus). The 26th, the season's last day: the lights, no card (the buses running, or the plain 'No buses
   // today' on a Sunday). The 27th: none.
   const { christmas: y } = await holidays(page);
   await page.clock.setFixedTime(noon(y + '-12-25'));
@@ -3219,9 +3221,9 @@ test('Christmas Day: its card at a stop and at the Center, back at the timetable
     await expect(page.locator('.holcard')).toHaveCount(1);
     await expect(page.locator('.callout, .tcl-note').filter({ hasText: 'No buses today', visible: true })).toHaveCount(0);   // (home's, kept under the page, isn't seen)
   }
-  // the day it's back the timetable's next day with buses, by its calendars (as the Center's first pulse is found)
+  // the day it's back the timetable's next day with buses, by its calendars
   const back = await page.evaluate(async () => { const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now(); let k = 1; while (k < 14 && !d.agencyRuns(t.dayFrom(c.ymd, k).ymd)) k++; return t.dayName(t.dayFrom(c.ymd, k).ymd); });
-  if (!t.hubRuns) expect(t.atHub.words).toBe('Back ' + back + ' · first pulse');
+  if (!t.hubRuns) expect(t.atHub.words).toBe('Back ' + back + ' · first bus');
   expect((await deco(page)).season).toBe('christmas');
   for (const [ymd, season] of [[y + '-12-26', 'christmas'], [y + '-12-27', null]]) {
     await page.clock.setFixedTime(noon(ymd));

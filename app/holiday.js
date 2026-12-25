@@ -50,7 +50,7 @@ const GREETING = { thanksgiving: 'Happy Thanksgiving!', christmas: 'Merry Christ
 
 /** The day's card, or '' on any other day: its drawing, 'No buses today', why ('Connect doesn't run on Thanksgiving
  *  Day.', offDayWords) and the greeting, then when the buses are back, from the timetable: `back` the first departure
- *  after today ({ ymd, min }: the Center's first pulse, a stop's first bus), `what` its words ('first pulse'), `more`
+ *  after today ({ ymd, min }: the Center's first bus out, a stop's first bus), `what` its words ('first bus'), `more`
  *  anything else to say under it. */
 export function dayCard(clockNow, why, back, what, more = '') {
   const k = holidayDay(clockNow.ymd);
