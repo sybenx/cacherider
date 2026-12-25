@@ -317,7 +317,7 @@ test('the Transit Center\'s day: every bus a column, opened at now, a run a tap 
   await expect(page.locator('.tcl-views a[aria-current="page"]').filter({ visible: true })).toHaveText('All day');
   expect(await strip.locator('.ds-box').evaluate(b => b.scrollTop)).toBeGreaterThan(0);   // opened at now, not the morning
   // On a desktop the panel widens to its columns: the map's centre moves into what's left beside it, not 420 px in.
-  if (!phone(info)) await expect.poll(() => page.evaluate(() => { const s = document.getElementById('side'), p = window.__map.getPadding(); return s.offsetWidth > 420 && p.left + p.right === s.offsetWidth; })).toBe(true);
+  if (!phone(info)) await expect.poll(() => page.evaluate(() => { const s = document.getElementById('side'), p = window.__map && window.__map.getPadding(); return !!p && s.offsetWidth > 420 && p.left + p.right === s.offsetWidth; })).toBe(true);
   const hrefs = await strip.locator('svg a').evaluateAll(as => as.map(a => a.getAttribute('href')));
   expect(hrefs.length).toBeGreaterThan(n);
   expect(hrefs.every(h => /^#\/stop\/[^?]+\?run=\d+&on=\d{8}$/.test(h))).toBe(true);
