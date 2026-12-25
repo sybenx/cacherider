@@ -2858,7 +2858,8 @@ test('Christmas at the Center and on the map: snow on the bays\' badges and roof
   await expect.poll(() => bus.locator('.hol-wreath').evaluate(w => getComputedStyle(w).display), { timeout: 20_000 }).toBe('block');
   await expect(bus.locator('.hol-wl')).toBeVisible();
   await expect(bus.locator('.hol-wd')).toBeHidden();
-  const box = await bus.locator('.hol-wl').boundingBox(), ring = await bus.locator('.bus-marker').boundingBox();
+  // both in one look: the map may still be moving under them, and a look each put the wreath off its bus
+  const [box, ring] = await bus.evaluate(el => ['.hol-wl', '.bus-marker'].map(q => { const r = el.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
   expect(box.x + box.width / 2).toBeGreaterThan(ring.x + ring.width / 2 - 2);   // at its top right whichever way it's headed
   expect(box.y + box.height / 2).toBeLessThan(ring.y + ring.height / 2 + 2);
   await page.evaluate(() => { localStorage.setItem('cr-theme', 'dark'); });
