@@ -137,9 +137,9 @@ test('the first page asks for all its code at once: index.html lists every file 
   await open(page);
   const { listed, needed } = await page.evaluate(async () => {
     const listed = [...document.querySelectorAll('head > link[rel=modulepreload]')].map(l => new URL(l.href).pathname), needed = new Set(), left = ['/app/main.js'];
-    while (left.length) {   // each file's own imports, and theirs; not import(), which is for later
+    while (left.length) {   // each file's own imports, and theirs, as written or stripped (tools/build.mjs); not import(), which is for later
       const at = left.pop(), src = await (await fetch(at)).text();
-      for (const m of src.matchAll(/^(?:import|export)\b[^;]*?from\s*'([^']+)'/gm)) { const u = new URL(m[1], location.origin + at).pathname; if (u !== '/app/main.js' && !needed.has(u)) { needed.add(u); left.push(u); } }
+      for (const m of src.matchAll(/(?:^|;)(?:import|export)\b[^;]*?from\s*["']([^"']+)["']/gm)) { const u = new URL(m[1], location.origin + at).pathname; if (u !== '/app/main.js' && !needed.has(u)) { needed.add(u); left.push(u); } }
     }
     return { listed, needed: [...needed] };
   });

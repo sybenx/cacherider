@@ -5,6 +5,10 @@
 **Pushing:** `git push origin HEAD:main`. If it changes anything a rider gets, every flow is tested first and a failure
 stops the push. Bump `VERSION` in `sw.js` with any change to the app, or installed phones never update.
 
+**Publishing:** Cloudflare strips the comments out of its own copy first (`tools/build.mjs`, the Pages project's build
+command). If that fails, it publishes the files as written. To turn it off, clear the build command in Cloudflare
+(cacherider, Settings, Build) and redeploy. The copy on github.io is never stripped.
+
 **The tests** run on the Mac mini, about 6 minutes, and on this Mac (about 17, lid open) if the mini can't be reached.
 A version that passed today isn't tested again. From anywhere in the repository, on the last commit:
 

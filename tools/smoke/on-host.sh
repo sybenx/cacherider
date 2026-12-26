@@ -27,6 +27,8 @@ while [ "$(sysctl -n vm.loadavg | awk '{ print ($2 > 8) }')" = 1 ] && [ $i -lt 4
 done
 
 cd "$run/tools/smoke" || exit 90
+# The code stripped as Cloudflare strips it before publishing, so what's tested is what riders get.
+[ ! -f ../build.mjs ] || node ../build.mjs "$run" 9>&- || exit 90
 if ! cmp -s package-lock.json "$base/package-lock.json" || [ ! -x "$base/node_modules/.bin/playwright" ]; then
   echo "Smoke test: installing the test tools…"
   rm -f "$base/package-lock.json"; cp package.json "$base/" && cp package-lock.json "$base/lock.new" || exit 90
