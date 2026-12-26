@@ -315,7 +315,7 @@ export async function render(tick = false) {
     // Written only when it has to move: setting it, even to where it is, stops a phone's fling dead, and the feed
     // redraws a live page every few seconds.
     if (!keepScroll) { if (side.scrollTop) side.scrollTop = 0; } else if (side.scrollTop !== y) side.scrollTop = y;
-    // A link to a part of a page (#/about/alerts) lands on it, the first time only: a tick keeps the rider's place.
+    // A page that names a part of itself to open at (anchor) lands on it, the first time only: a tick keeps the rider's place.
     if (!keepScroll && view.anchor) { const a = side.querySelector('#' + view.anchor); if (a) a.scrollIntoView({ block: view.anchorBlock || 'start' }); }
     runSheetOf(view);
     if (!unchanged) view.mount && view.mount(side, app);
