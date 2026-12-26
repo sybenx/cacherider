@@ -1273,6 +1273,7 @@ test('which of its route\'s buses a bus is: on its card (Blue 2), and found by i
   let feed = null;
   await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => feed ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(feed) }) : r.abort());
   await open(page, '#/');
+  await inBusHours(page);   // late at night the feed's asked every two minutes, and the bus waited for below never came
   const p = await onBusDay(page, () => page.evaluate(async () => {
     const { D, servicesOn, tripStops, nextTrip } = await import('/app/data.js');
     const { now } = await import('/app/time.js');
