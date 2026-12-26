@@ -268,6 +268,7 @@ export async function loadAlerts({ relay = true } = {}) {
     if (relay) try { const r = await fetch(LIVE_URL + 'alerts', { cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (r.ok) j = await r.json(); } catch { /* the file, then */ }
     // The file's too, beside the relay's: it keeps an alert two days after the agency drops it at its posted end
     // ('lapsed', tools/alerts.py), and the relay has only what the agency lists now.
+    const heard = !!j && Array.isArray(j.alerts);   // the relay answered: only then can 'none' be said
     let file = null;
     try { const r = await fetch(BASE + 'data/alerts.json', { cache: 'no-cache' }); if (r.ok) file = await r.json(); } catch { /* the relay's alone */ }
     if (!j || !Array.isArray(j.alerts)) { if (!file) return; j = file; }
@@ -287,7 +288,7 @@ export async function loadAlerts({ relay = true } = {}) {
       for (const id of a.stops || []) (byStop[id] ||= []).push(a);
       for (const ri of a.ri) (byRoute[ri] ||= []).push(a);
     }
-    A = { ...j, byStop, byRoute, seen: await seen, loadedAt: relay ? Date.now() : A.loadedAt };   // the file alone is no check of the relay
+    A = { ...j, byStop, byRoute, heard, seen: await seen, loadedAt: relay ? Date.now() : A.loadedAt };   // the file alone is no check of the relay
   } catch { /* the app is fine without alerts */ }
 }
 /** When the relay's ways round were last heard. */

@@ -4557,6 +4557,34 @@ test('settings: the alerts first; more than two in one row, open when come to fr
   await expect(page.locator('.alertrow').first()).toBeVisible();
 });
 
+test('no service alerts: home and the Transit Center say so where the detours go, a tap from the alerts; never before the relay has answered, nor with one up', async ({ page }) => {
+  let alerts = [], up = true;
+  await page.route(/^https:\/\/live\.cacherider\.com\/alerts/, r => up ? r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ fetched: new Date().toISOString(), alerts }) }) : r.abort());
+  await page.route(/\/data\/alerts\.json/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ fetched: new Date().toISOString(), alerts }) }));
+  const none = page.locator('.notice', { hasText: 'No service alerts' }).filter({ visible: true });
+  const again = async hash => { await go(page, hash); await page.reload(); await page.waitForFunction(() => document.querySelector('#tabs a, #topnav a'), null, { polling: 500 }); };
+  await open(page, '#/hub');
+  await expect(none).toHaveCount(1);
+  await go(page, '#/');
+  await expect(none).toHaveCount(1);
+  await none.locator('a').click();
+  await expect(page).toHaveURL(/#\/about\/alerts$/);
+  await expect(page.locator('#alerts')).toBeInViewport();
+  await expect(page.getByText('Nothing from Connect right now')).toBeVisible();
+  // The relay not reached: the file alone can be behind it, so nothing's said.
+  up = false;
+  const asked = page.waitForEvent('requestfailed', r => /live\.cacherider\.com\/alerts/.test(r.url()));
+  await again('#/');
+  await asked;
+  await expect.poll(() => page.evaluate(async () => (await import('/app/data.js')).A.loadedAt > 0)).toBe(true);
+  await expect(none).toHaveCount(0);
+  // One up, naming no stop or route: home has it at its top, and none is said nowhere.
+  up = true; alerts = [{ id: 'all', title: 'Buses may run late in the snow', text: 'Allow extra time.', routes: [], stops: [], start: null, end: null }];
+  await again('#/');
+  await expect(page.getByText('Buses may run late in the snow').first()).toBeVisible();
+  await expect(none).toHaveCount(0);
+});
+
 test('alerts and detours: the list, one on the map', PHONE, async ({ page }) => {
   // A notice staged (with none of Connect's up, the list said so and nothing was opened): in the list, and its card on
   // the map.

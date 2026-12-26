@@ -202,9 +202,13 @@ export function wasLine(t) {
 }
 /** The night's-end word on a departure, when it's a route's last full run or its partial last run from here. */
 /** Today's detours as one line, with the page that has them: 'Routes 2 and 5 · 2 detours · details'. The home page's
- *  and the Transit Center's (a route on a detour may not come to its bay as it should). '' when there are none. */
+ *  and the Transit Center's (a route on a detour may not come to its bay as it should). With no alert of any kind up, it
+ *  says so in the same place, the way to them kept: a tester hunted ten taps for them on a day without. Only once the
+ *  relay has answered; and '' when what's up is no detour (the page has that itself). */
 export function detourNotice(clockNow) {
-  const detours = activeAlerts(clockNow.ymd).filter(a => (a.stops || []).length || (a.routes || []).length);
+  const up = activeAlerts(clockNow.ymd);
+  if (!up.length && A.heard) return raw(`<div class="notice">${icon('ban', 16).s}<span><b>No service alerts</b> · <a href="#/about/alerts">details</a></span></div>`);
+  const detours = up.filter(a => (a.stops || []).length || (a.routes || []).length);
   if (!detours.length) return '';
   const rs = [...new Set(detours.flatMap(a => a.ri || []))];
   return raw(`<div class="notice">${icon('ban', 16).s}<span><b>${detours.length} ${detours.length === 1 ? 'detour' : 'detours'}</b>${rs.length ? ' on ' + esc(routeNames(rs).replace(/^Route/, 'route')) : ''} · <a href="#/about/alerts">details</a></span></div>`);
