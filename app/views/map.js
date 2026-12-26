@@ -4463,10 +4463,10 @@ function inkRatio(box) {
   return !w || !h ? dpr : Math.max(1, Math.min(dpr, Math.round(Math.sqrt(PIXELS / (w * h)) * 20) / 20));
 }
 
+const alongs = new WeakMap();   // a line's own: its points by how far along, whether it comes round, where its stops are. Not kept on the line: the map sends those off whole
 /** The road a run drives between its stops, from the route's drawn lines: for each pair of stops in turn, the
  *  shortest forward way along any of the route's shapes; a straight line where none has one. A stop is found anywhere
  *  along a line, not only at its points: out in the country a line's points can be half a mile apart. */
-const alongs = new WeakMap();   // a line's own: its points by how far along, whether it comes round, where its stops are. Not kept on the line: the map sends those off whole
 function runPath(fc, ri, seq) {
   const NEAR = 60, own = fc.features.filter(f => f.properties.route === ri), out = [];
   const kx = Math.cos(41.74 * Math.PI / 180) * 111320, ky = 110540;   // degrees to metres, near enough for the valley
