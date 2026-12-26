@@ -4466,22 +4466,22 @@ function inkRatio(box) {
 /** The road a run drives between its stops, from the route's drawn lines: for each pair of stops in turn, the
  *  shortest forward way along any of the route's shapes; a straight line where none has one. A stop is found anywhere
  *  along a line, not only at its points: out in the country a line's points can be half a mile apart. */
+const alongs = new WeakMap();   // a line's own: its points by how far along, whether it comes round, where its stops are. Not kept on the line: the map sends those off whole
 function runPath(fc, ri, seq) {
   const NEAR = 60, own = fc.features.filter(f => f.properties.route === ri), out = [];
   const kx = Math.cos(41.74 * Math.PI / 180) * 111320, ky = 110540;   // degrees to metres, near enough for the valley
   for (const f of own) {
-    if (f._walk) continue;
+    if (alongs.has(f)) continue;
     const c = f.geometry.coordinates;
     let d = 0;
-    f._walk = c.map((p, k) => { if (k) d += Math.hypot((p[0] - c[k - 1][0]) * kx, (p[1] - c[k - 1][1]) * ky); return [d, p]; });
+    const walk = c.map((p, k) => { if (k) d += Math.hypot((p[0] - c[k - 1][0]) * kx, (p[1] - c[k - 1][1]) * ky); return [d, p]; });
     const [x0, y0] = c[0], [x1, y1] = c[c.length - 1];
-    f._loop = Math.hypot((x1 - x0) * kx, (y1 - y0) * ky) < NEAR;   // a line that comes round to its start: a way can wrap
+    alongs.set(f, { walk, loop: Math.hypot((x1 - x0) * kx, (y1 - y0) * ky) < NEAR, at: new Map() });   // loop: a line that comes round to its start: a way can wrap
   }
   // Where along a line a stop is: every stretch that passes within NEAR of it, the nearest point of each.
   const at = (f, s) => {
-    const had = (f._at ??= new Map()).get(s);   // neither the line nor the stop moves
-    if (had) return had;
-    const w = f._walk, hits = [];
+    const { walk: w, at: kept } = alongs.get(f), had = kept.get(s), hits = [];
+    if (had) return had;   // neither the line nor the stop moves
     for (let k = 1; k < w.length; k++) {
       const [da, [ax, ay]] = w[k - 1], [db, [bx, by]] = w[k];
       const vx = (bx - ax) * kx, vy = (by - ay) * ky, px = (s.lon - ax) * kx, py = (s.lat - ay) * ky, L2 = vx * vx + vy * vy;
@@ -4490,18 +4490,18 @@ function runPath(fc, ri, seq) {
       if (e <= NEAR) { const along = da + t * (db - da); if (!hits.length || along - hits[hits.length - 1].along > 2 * NEAR) hits.push({ along, e }); else if (e < hits[hits.length - 1].e) hits[hits.length - 1] = { along, e }; }
     }
     const out = hits.map(h => h.along);
-    f._at.set(s, out);
+    kept.set(s, out);
     return out;
   };
   for (let i = 0; i + 1 < seq.length; i++) {
     const A = D.stops[seq[i][1]], B = D.stops[seq[i + 1][1]];
     let best = null;
     for (const f of own) {
-      const total = f._walk[f._walk.length - 1][0];
+      const { walk, loop } = alongs.get(f), total = walk[walk.length - 1][0];
       for (const a of at(f, A)) for (const b of at(f, B)) {
-        const len = b > a ? b - a : f._loop ? total - a + b : -1;
+        const len = b > a ? b - a : loop ? total - a + b : -1;
         if (len <= 0 || (best && len >= best.len)) continue;
-        best = { len, pts: b > a ? slice(f._walk, a, b) : [...slice(f._walk, a, total), ...slice(f._walk, 0, b).slice(1)] };
+        best = { len, pts: b > a ? slice(walk, a, b) : [...slice(walk, a, total), ...slice(walk, 0, b).slice(1)] };
       }
     }
     // a way much longer than the straight line is the wrong pass round a loop, not the road
