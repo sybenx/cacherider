@@ -57,7 +57,6 @@ export function render({ section }, clockNow) {
     <div class="fine">Cache Rider isn't affiliated with ${D.agency.name} (${D.agency.brand})${[...(U && U.agency ? [U.agency] : []), ...others.map(r => r.op.name)].map((x, i, xs) => (i === xs.length - 1 ? ' or ' : ', ') + x).join('')}.</div>`;
   return {
     title: 'Settings',
-    anchor: section === 'alerts' ? 'alerts' : null,   // #/about/alerts lands on the alerts
     html: left.s + right.s,
     mount,
   };
@@ -211,7 +210,7 @@ function alertsBlock(clockNow, land) {
   if (!al.length) return html`<div class="pad muted" style="font-size:0.875rem"><p>Nothing from ${D.agency.brand} right now. ${upd}</p></div>`;
   const list = html`<div class="list">${al.map(a => html`<div class="alertrow"><a class="alerthead" href="#/map/alert/${a.id}">${alertRoutes(a).length ? badges(alertRoutes(a), 24) : ''}<b>${a.title}</b><span class="alertmap">${icon('map', 16)}Map</span></a><p>${a.text}${a.url ? html` <a href="${a.url}" target="_blank" rel="noopener">More</a>` : ''}</p>${known(a).length ? html`<p class="muted">Stops: ${known(a).map(id => html`<a href="#/stop/${id}">${D.stops[D.stopById[id]].name}</a>`).reduce((acc, x, i) => acc.concat(i ? [' · ', x] : [x]), [])}</p>` : ''}</div>`)}</div><div class="fine">${upd ? upd + '. ' : ''}Alerts come from ${D.agency.brand}.</div>`;
   // First on the page, and there can be a dozen: more than two are one row that opens, so the settings stay at hand.
-  // Come to from a notice (#/about/alerts), they're open.
+  // Come to from a notice (#/about/alerts), they're open; the page at its top, its title over them.
   if (al.length < 3) return list;
   if (alertsAt !== location.hash) { alertsAt = location.hash; alertsOpen = land; }
   return html`<details class="alertsfold"${html.raw(alertsOpen ? ' open' : '')}><summary>${al.length} alerts right now${icon('chevDown', 18)}</summary>${list}</details>`;

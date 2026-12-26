@@ -4554,7 +4554,8 @@ test('settings: the alerts first; more than two in one row, open when come to fr
   await expect(page.locator('.alertrow').first()).toBeVisible();
   await go(page, '#/');
   await go(page, '#/about/alerts');
-  await expect(page.locator('.alertrow').first()).toBeVisible();
+  await expect(page.locator('.alertrow').first()).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeInViewport({ ratio: 1 });
 });
 
 test('no service alerts: home and the Transit Center say so where the detours go, a tap from the alerts; never before the relay has answered, nor with one up', async ({ page }) => {
@@ -4570,6 +4571,7 @@ test('no service alerts: home and the Transit Center say so where the detours go
   await none.locator('a').click();
   await expect(page).toHaveURL(/#\/about\/alerts$/);
   await expect(page.locator('#alerts')).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeInViewport({ ratio: 1 });   // where they are, over them: it opened partway down, no title in view
   await expect(page.getByText('Nothing from Connect right now')).toBeVisible();
   // The relay not reached: the file alone can be behind it, so nothing's said.
   up = false;
