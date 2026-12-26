@@ -37,23 +37,26 @@ export const GARLAND = `<svg class="hol-swag hol-garland" height="62" overflow="
 // ---- Christmas lights on the map ('Christmas · lights on the map, after dark'): old C9 bulbs in red, gold, green and
 // blue on a dark wire swagged from the same place, each with a glow round it and a slow twinkle, three beats so no two
 // side by side keep time (app.css: none with reduced motion; in the light theme only a soft glow, the dark theme's
-// halos as sketched). One stretch is four swags, 344 wide, twelve bulbs; drawn out as elements, not a pattern, so each
-// bulb's twinkle is its own, and as many stretches as cover a 4K screen's map.
+// halos as sketched). One stretch is four swags, 344 wide, twelve bulbs, and as many stretches as cover a 4K screen's
+// map. A drawing for the wire and one for each beat's bulbs, and it's the drawing that twinkles: a drawing's fade is the
+// graphics chip's, a bulb's own had the browser restyle all 144, sixty times a second, the map up or being tapped on.
 const GLOW = { r: ['#ff5a4e', '.75'], y: ['#ffd166', '.8'], g: ['#4fe07a', '.7'], b: ['#6cb8ff', '.75'] };
 const BULBS = [[20, 18, 8], [46, 22, 0], [72, 16, -8]];   // each swag's three, from where it's hung: across, the bulb's top, its tilt
-const lightsStretch = dx => {
-  let out = `<path d="M${dx} 10c28 14 58 16 86 2c28 14 58 14 86 -2c28 14 58 16 86 2c28 14 58 14 86 -2" stroke="#2c3a2f" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const wire = dx => `<path d="M${dx} 10c28 14 58 16 86 2c28 14 58 14 86 -2c28 14 58 16 86 2c28 14 58 14 86 -2" stroke="#2c3a2f" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const bulbs = (dx, only) => {
+  let out = '';
   for (let s = 0, n = 0; s < 4; s++) for (const [ox, y, rot] of BULBS) {
     const c = 'rygb'[n % 4], x = dx + s * 86 + ox, beat = 'abc'[n % 3];
-    out += `<g class="hol-bulb hol-${beat}"><circle class="hol-halo" cx="${x}" cy="${y + 14}" r="14" fill="url(#holGlow${c})"/><use href="#holBulb" x="${x - 5}" y="${y}" width="10" height="16" fill="${GLOW[c][0]}"${rot ? ` transform="rotate(${rot} ${x} ${y + 2})"` : ''}/></g>`;
+    if (beat === only) out += `<g class="hol-bulb"><circle class="hol-halo" cx="${x}" cy="${y + 14}" r="14" fill="url(#holGlow${c})"/><use href="#holBulb" x="${x - 5}" y="${y}" width="10" height="16" fill="${GLOW[c][0]}"${rot ? ` transform="rotate(${rot} ${x} ${y + 2})"` : ''}/></g>`;
     n++;
   }
   return out;
 };
-export const LIGHTS = `<svg class="hol-swag hol-lights" height="52" overflow="visible" aria-hidden="true"><defs>
+const STRETCHES = Array.from({ length: 12 }, (_, i) => i * 344);
+export const LIGHTS = `<div class="hol-swag hol-lights" aria-hidden="true"><svg height="52" overflow="visible"><defs>
   ${Object.entries(GLOW).map(([c, [col, op]]) => `<radialGradient id="holGlow${c}"><stop offset="0" stop-color="${col}" stop-opacity="${op}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`).join('')}
   <symbol id="holBulb" viewBox="-5 -3 10 16" overflow="visible"><rect x="-2.4" y="-2.6" width="4.8" height="3.6" rx="1" fill="#3b4a3e"/><path d="M0 1C3.6 1 4.4 5.2 3.6 8.2C2.9 10.8 1.4 12.6 0 12.6C-1.4 12.6 -2.9 10.8 -3.6 8.2C-4.4 5.2 -3.6 1 0 1Z"/><ellipse cx="-1.3" cy="5" rx=".9" ry="2" fill="#fff" opacity=".5"/></symbol>
-  </defs>${Array.from({ length: 12 }, (_, i) => lightsStretch(i * 344)).join('')}</svg>`;
+  </defs>${STRETCHES.map(wire).join('')}</svg>${['a', 'b', 'c'].map(k => `<svg class="hol-${k}" height="52" overflow="visible">${STRETCHES.map(dx => bulbs(dx, k)).join('')}</svg>`).join('')}</div>`;
 
 /** The map's dressing for a season (holiday.js), over the map as the Pumpkin Walk's vine is (#pk-deco). */
 export const DECO = { thanksgiving: GARLAND, christmas: LIGHTS };

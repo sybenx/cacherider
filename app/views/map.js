@@ -1046,6 +1046,8 @@ async function made(app) {
     // kept is built again, gray until it is. MapLibre keeps five screens' worth at most whatever the size says, some
     // 30 tiles on a phone, and the Center and the town at once overflowed it: twenty screens, up to the 120.
     maxTileCacheSize: 120, maxTileCacheZoomLevels: 20 });
+  // Our own changes to its style go in unchecked: MapLibre copies the whole style out to check each one, a dozen at a tap.
+  for (const k of ['setFilter', 'setPaintProperty', 'setLayoutProperty']) { const set = map[k]; map[k] = function (...a) { return set.call(this, ...a, { validate: false }); }; }
   bornCam = { center, zoom: 13 };
   // Its box watched here, not by MapLibre: hidden (the Stops tab on a phone), the box is nothing, and MapLibre
   // shrank the canvas to nothing and grew it back on every tab tapped, reallocating its whole drawing buffer each
@@ -4477,6 +4479,8 @@ function runPath(fc, ri, seq) {
   }
   // Where along a line a stop is: every stretch that passes within NEAR of it, the nearest point of each.
   const at = (f, s) => {
+    const had = (f._at ??= new Map()).get(s);   // neither the line nor the stop moves
+    if (had) return had;
     const w = f._walk, hits = [];
     for (let k = 1; k < w.length; k++) {
       const [da, [ax, ay]] = w[k - 1], [db, [bx, by]] = w[k];
@@ -4485,7 +4489,9 @@ function runPath(fc, ri, seq) {
       const e = Math.hypot(px - t * vx, py - t * vy);
       if (e <= NEAR) { const along = da + t * (db - da); if (!hits.length || along - hits[hits.length - 1].along > 2 * NEAR) hits.push({ along, e }); else if (e < hits[hits.length - 1].e) hits[hits.length - 1] = { along, e }; }
     }
-    return hits.map(h => h.along);
+    const out = hits.map(h => h.along);
+    f._at.set(s, out);
+    return out;
   };
   for (let i = 0; i + 1 < seq.length; i++) {
     const A = D.stops[seq[i][1]], B = D.stops[seq[i + 1][1]];
@@ -5369,12 +5375,15 @@ function placeTimes() {
     let gx = 0, gy = 0;
     for (let i = 0; i < pts.length; i += 2) { const dx = pts[i] - p.x, dy = pts[i + 1] - p.y; if (dx * dx + dy * dy < 90000) { gx += dx; gy += dy; } }
     const g = Math.hypot(gx, gy) || 1;
+    // Only the route's points near enough to be in or by one of its spots, for each spot to be held against.
+    const near = [], rx = lw + 52, ry = 2 * h + 51;
+    for (let i = 0; i < pts.length; i += 2) if (Math.abs(pts[i] - p.x) < rx && Math.abs(pts[i + 1] - p.y) < ry) near.push(pts[i], pts[i + 1]);
     // A spot running off the map left clear (the screen's edge, the search bar, the card) counts against it, short of
     // what the route under it counts, so a time faces the way it can be read: '6:00 · starts here' off Greenville, the
     // Pumpkin Walk's west corner, ran off the screen's left edge. Never enough to make a time wait: panned to, it's
     // there (a pan doesn't place them again).
     const score = k => { const [x0, x1, y0, y1] = box[k], m = 40; let n = x0 < clear.left || x1 > clear.right || y0 < clear.top || y1 > clear.bottom ? 400 : 0;
-      for (let i = 0; i < pts.length; i += 2) { const x = pts[i], y = pts[i + 1];
+      for (let i = 0; i < near.length; i += 2) { const x = near[i], y = near[i + 1];
         if (x > x0 && x < x1 && y > y0 && y < y1) n += 1000; else if (x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m) n++; }
       const cx = (x0 + x1) / 2 - p.x, cy = (y0 + y1) / 2 - p.y;
       return n + 30 * (cx * gx + cy * gy) / (Math.hypot(cx, cy) * g); };

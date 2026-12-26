@@ -133,6 +133,21 @@ test('home: the Center line, the shuttle line, the routes', async ({ page }, inf
   await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeVisible();
 });
 
+test('a tap restyles what changed, not every element on the page', WIDE, async ({ page }) => {
+  // A rule like `:has(> .hubsheet) > *` had the browser restyle all sixteen hundred at any change anywhere: none come back.
+  await open(page, '#/map');
+  await mapReady(page);
+  const star = await page.evaluate(() => { const out = [], walk = rs => { for (const r of rs) { if (r.selectorText && r.selectorText.split(',').some(s => /:has\(.*[\s>+~]\*(?![\w-])/.test(s))) out.push(r.selectorText); if (r.cssRules) walk(r.cssRules); } }; for (const s of document.styleSheets) walk(s.cssRules); return out; });
+  expect(star).toEqual([]);
+  // and the card's parts, which those rules name, are all there are: one not named would let its taps through to the map
+  await page.setViewportSize({ width: 400, height: 800 });
+  for (const h of ['#/hub', '#/map/route/1', '#/stop/7543017']) {
+    await go(page, h);
+    await expect(page.locator('#mapcard.open > :is(.hubsheet, .routesheet, .pagesheet)')).toBeVisible();
+    expect(await page.evaluate(() => [...document.querySelectorAll('#mapcard > *')].filter(e => getComputedStyle(e).pointerEvents !== 'auto' || getComputedStyle(e).display !== 'flow-root').map(e => e.className)), h).toEqual([]);
+  }
+});
+
 test('the first page asks for all its code at once: index.html lists every file main.js needs, and no other', PHONE, async ({ page }) => {
   await open(page);
   const { listed, needed } = await page.evaluate(async () => {
@@ -2832,7 +2847,8 @@ test('Christmas: the lights from the 1st, a glow in the light theme and halos in
   await tapsThrough(page, swag);
   expect(await swag.locator('.hol-bulb').count()).toBeGreaterThan(30);
   // (Read again till it holds: just after a load the page is now and then still putting itself up.)
-  const look = () => page.evaluate(() => { const b = document.querySelector('#hol-deco .hol-bulb'); return b && { halo: +getComputedStyle(b.querySelector('.hol-halo')).opacity, twinkle: getComputedStyle(b).animationName }; });
+  const look = () => page.evaluate(() => { const b = document.querySelector('#hol-deco .hol-bulb'); return b && { halo: +getComputedStyle(b.querySelector('.hol-halo')).opacity, twinkle: getComputedStyle(b.closest('svg')).animationName }; });
+  expect(await swag.evaluate(s => s.getAnimations({ subtree: true }).length), 'three fades, a beat each, not one a bulb').toBe(3);
   await expect.poll(look).toEqual({ halo: 0.35, twinkle: 'holTwinkle' });
   await page.evaluate(() => { localStorage.setItem('cr-theme', 'dark'); });
   await page.reload();

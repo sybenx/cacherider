@@ -684,7 +684,9 @@ a.row:hover, .row.tap:hover { background: var(--cr-hover); }
    under it, all one scroll, so down slides the board up over the map and back at the top it rests where it was */
 .mapcard.open:has(> .hubsheet) { top: var(--hub-top, 0px); max-height: none; padding-top: var(--hub-room, 0px); background: transparent; border-top: 0; box-shadow: none; pointer-events: none; scrollbar-width: none; }
 .mapcard.open:has(> .hubsheet)::-webkit-scrollbar { display: none; }
-.mapcard.open:has(> .hubsheet) > * { pointer-events: auto; display: flow-root; }
+/* the card's parts by name, never `> *`: after a :has(), a * has the browser restyle every element there is, sixteen
+   hundred, at any change anywhere, three times over at each tap */
+.mapcard.open:has(> .hubsheet) > :where(.grip, .head, .hubsheet) { pointer-events: auto; display: flow-root; }
 /* only while a board is in it: a card put in its place (a spot's long press at the Center) scrolls as any card does */
 .mapcard.hubfold:is(:has(> .hubsheet), :has(> .pagesheet), :has(> .routesheet)) { overflow-y: hidden; }
 /* the board's room a registered length, so a fold eases it: its padding and the ground painted from it move as one */
@@ -697,7 +699,7 @@ a.row:hover, .row.tap:hover { background: var(--cr-hover); }
 @media (max-width: 839px) {
   .mapcard.open:has(> .pagesheet), .mapcard.open:has(> .routesheet) { top: var(--hub-top, 0px); max-height: none; padding-top: var(--hub-room, 0px); background: linear-gradient(transparent var(--hub-room, 0px), var(--color-bg) var(--hub-room, 0px)) local; border-top: 0; box-shadow: none; pointer-events: none; scrollbar-width: none; }
   .mapcard.open:has(> .pagesheet)::-webkit-scrollbar, .mapcard.open:has(> .routesheet)::-webkit-scrollbar { display: none; }
-  .mapcard.open:has(> .pagesheet) > *, .mapcard.open:has(> .routesheet) > * { pointer-events: auto; display: flow-root; }
+  .mapcard.open:has(> .pagesheet) > :where(.grip, .pagesheet), .mapcard.open:has(> .routesheet) > :where(.grip, .head, .routesheet) { pointer-events: auto; display: flow-root; }
   .mapcard.open:has(> .pagesheet) > .grip, .mapcard.open:has(> .routesheet) > .grip { border-radius: 0; border-top: 1px solid var(--cr-line); box-shadow: 0 -6px 18px rgba(0,0,0,.18); cursor: default; }
   .mapcard.open:has(> .pagesheet) > .pagesheet { background: var(--color-bg); min-height: calc(100% - var(--hub-room, 0px) - 24px); }
   .mapcard.open:has(> .routesheet) > .head, .mapcard.open:has(> .routesheet) > .routesheet { background: var(--color-bg); }
@@ -1528,7 +1530,8 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 #body.pk-on #hol-deco { display: none; }
 #hol-deco .hol-swag { position: absolute; left: 0; width: 100%; display: block; }
 #hol-deco .hol-garland { top: 44px; }   /* its twine (16 down its stretch) along the box's bottom edge */
-#hol-deco .hol-lights { top: 56px; }   /* where its wire's hung (10 down its stretch) 6 under the box, as sketched */
+#hol-deco .hol-lights { top: 56px; height: 52px; }   /* where its wire's hung (10 down its stretch) 6 under the box, as sketched */
+#hol-deco .hol-lights > svg { position: absolute; left: 0; top: 0; width: 100%; }
 @media (min-width: 840px) {
   #body:not(.map-open) #hol-deco { left: var(--side-w, 420px); } :root[data-panel="right"] #body:not(.map-open) #hol-deco { left: 0; right: var(--side-w, 420px); }
   #hol-deco .hol-garland { top: -14px; } #hol-deco .hol-lights { top: -4px; }
