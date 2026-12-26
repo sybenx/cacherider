@@ -1391,9 +1391,11 @@ test('POOL ends with the buses on a day they end early', PHONE, async ({ page })
   await open(page);
   const pick = await page.evaluate(async () => {
     const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
-    // a weekday, POOL's usual hours past the early end; the day a week before it as ever
-    const eve = Object.keys(d.D.short || {}).sort().find(y => y > c.ymd && !d.D.short[t.dayFrom(y, -7).ymd] && d.POOL && d.POOL.week && (d.POOL.week[(t.dayFrom(y).dow + 6) % 7] || [])[1] > d.D.short[y].end);
-    return eve && { eve, end: d.D.short[eve].end, span: d.poolSpan(eve), week: d.poolSpan(t.dayFrom(eve, -7).ymd), off: d.poolSpan(t.dayFrom(eve, 1).ymd), words: d.poolHours(eve), usual: d.POOL.hours, usually: d.poolHours(t.dayFrom(eve, -7).ymd), id: d.POOL.stops.find(s => !s.gone).id };
+    // a weekday, POOL's usual hours past the early end; and the same weekday in the nearest ordinary week, as ever: a week
+    // before New Year's Eve is Christmas Eve, short itself or out of the timetable once it's past
+    const plain = y => [-7, 7, 14, 21, -14].map(k => t.dayFrom(y, k).ymd).find(x => !d.D.short[x] && d.poolSpan(x));
+    const eve = Object.keys(d.D.short || {}).sort().find(y => y > c.ymd && plain(y) && d.POOL && d.POOL.week && (d.POOL.week[(t.dayFrom(y).dow + 6) % 7] || [])[1] > d.D.short[y].end);
+    return eve && { eve, end: d.D.short[eve].end, span: d.poolSpan(eve), week: d.poolSpan(plain(eve)), off: d.poolSpan(t.dayFrom(eve, 1).ymd), words: d.poolHours(eve), usual: d.POOL.hours, usually: d.poolHours(plain(eve)), id: d.POOL.stops.find(s => !s.gone).id };
   });
   test.skip(!pick, 'no short day ahead, or no POOL');
   expect(pick.span[1]).toBe(pick.end);
