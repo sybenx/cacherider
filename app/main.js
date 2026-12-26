@@ -695,6 +695,8 @@ function wireHover() {
   side.addEventListener('mouseleave', () => { last = null; if (app.mapMod) app.mapMod.hover(); });
 }
 
+let pageUp;
+const firstUp = new Promise(r => { pageUp = r; });   // the first page drawn, its map's code in where it's a map's
 async function boot() {
   // The first page asks only for the timetable and the alerts file, both kept on the phone: never the relay, never the
   // files for search, the shuttle, POOL and walks, which follow it.
@@ -702,7 +704,9 @@ async function boot() {
     await Promise.all([load(), loadAlerts({ relay: false })]);
     extras = Promise.all([loadGrid(), loadUSU(), loadPlaces(), loadPool(), loadElevation(), loadWalks()]).catch(() => {}).then(() => { extrasReady = true; });   // the lie of the land, for the directions' steep grounds; shared kerbs need the timetable's stops
     // The ways themselves, after: every walk drawn along them once they're in (geo.js), the page drawn again with them.
-    extras.then(() => loadWalkNet()).then(net => { if (net) render(); }).catch(() => {});
+    // After the first page and its map, not beside them: a quarter of a megabyte, and on a first open on a weak signal
+    // the map waited behind it.
+    extras.then(() => firstUp).then(() => loadWalkNet()).then(net => { if (net) render(); }).catch(() => {});
     if (!lightFirst()) await extras;
   } catch (e) {
     // Nothing to show without it, and nothing to pull: the page doesn't scroll as a whole (overscroll is off, for the
@@ -726,7 +730,7 @@ async function boot() {
   // Opened with location on: the last place found stands until the new fix comes (or doesn't, and it's said as old),
   // rather than a page without location for the seconds the GPS takes: opened at the Transit Center, its card at once.
   if (pref('near') === 'on' && !app.geo) try { const g = JSON.parse(pref('lastgeo') || 'null'); if (g && isFinite(g.lat) && isFinite(g.lon)) app.geo = { ...g, stale: false, kept: true }; } catch { /* none kept */ }
-  render();
+  render().catch(e => console.error(e)).then(pageUp);
   autoLocate();
   // The rest in, the page again with it (a saved shuttle stop, the map beside a wide screen); then the relay's alerts,
   // fresher than the file by up to an hour, the page again if they say something new.

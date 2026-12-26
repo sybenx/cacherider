@@ -77,9 +77,11 @@ export const hueless = hex => { const [, a, b] = oklab(hexRGB(hex)); return Math
 /** Too faint on its map's land to read as a line on its own (black on the dark map): drawn outlined. */
 export const faint = (hex, darkMap) => contrast(hexRGB(hex), darkMap ? DARK_LAND : LAND) < MIN_CONTRAST;
 export function apartInks(loops, routes, darkMap) {
-  const land = darkMap ? DARK_LAND : LAND, placed = routes.map(hexRGB), out = [];
+  // Each line's OKLab kept as it's placed, and a shade's worked out once, not again for every line it's held against:
+  // that was most of the time a map took to get its colours, every time the app opened.
+  const land = darkMap ? DARK_LAND : LAND, placed = routes.map(h => oklab(hexRGB(h))), out = [];
   const shows = v => v.every(x => x >= -0.002 && x <= 1.002);
-  const apart = v => placed.every(p => dist(v, p) >= APART);
+  const apart = v => { const o = oklab(v); return placed.every(p => Math.hypot(o[0] - p[0], o[1] - p[1], o[2] - p[2]) >= APART); };
   const ok = v => shows(v) && contrast(v, land) >= MIN_CONTRAST && apart(v);
   for (const hex of loops) {
     const v0 = hexRGB(hex), [L0, a0, b0] = oklab(v0), C0 = Math.hypot(a0, b0), H0 = Math.atan2(b0, a0);
@@ -87,13 +89,13 @@ export function apartInks(loops, routes, darkMap) {
     // outlined (faint()), not given a colour it hasn't got (black came out a brown on the dark map).
     let best = ok(v0) || hueless(hex) && apart(v0) ? { v: v0, cost: 0 } : null;
     if (!best) for (let dL = -0.3; dL <= 0.3; dL += 0.02) for (let dC = -0.12; dC <= 0.1; dC += 0.02) for (const dH of [0, -8, 8, -16, 16, -24, 24]) {
-      const C = Math.max(0, C0 + dC), H = H0 + dH * Math.PI / 180, v = fromOklab([L0 + dL, C * Math.cos(H), C * Math.sin(H)]);
-      if (!ok(v)) continue;
-      const cost = Math.hypot(dL, C - C0, C0 * (H - H0));   // the least change that does it
-      if (!best || cost < best.cost) best = { v, cost };
+      const C = Math.max(0, C0 + dC), H = H0 + dH * Math.PI / 180, cost = Math.hypot(dL, C - C0, C0 * (H - H0));   // the least change that does it
+      if (best && cost >= best.cost) continue;   // no nearer than the one in hand: not worth working out
+      const v = fromOklab([L0 + dL, C * Math.cos(H), C * Math.sin(H)]);
+      if (ok(v)) best = { v, cost };
     }
     const v = best ? best.v : v0;
-    out.push(rgbHex(v)); placed.push(v);
+    out.push(rgbHex(v)); placed.push(oklab(v));
   }
   return out;
 }

@@ -133,6 +133,20 @@ test('home: the Center line, the shuttle line, the routes', async ({ page }, inf
   await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeVisible();
 });
 
+test('the first page asks for all its code at once: index.html lists every file main.js needs, and no other', PHONE, async ({ page }) => {
+  await open(page);
+  const { listed, needed } = await page.evaluate(async () => {
+    const listed = [...document.querySelectorAll('head > link[rel=modulepreload]')].map(l => new URL(l.href).pathname), needed = new Set(), left = ['/app/main.js'];
+    while (left.length) {   // each file's own imports, and theirs; not import(), which is for later
+      const at = left.pop(), src = await (await fetch(at)).text();
+      for (const m of src.matchAll(/^(?:import|export)\b[^;]*?from\s*'([^']+)'/gm)) { const u = new URL(m[1], location.origin + at).pathname; if (u !== '/app/main.js' && !needed.has(u)) { needed.add(u); left.push(u); } }
+    }
+    return { listed, needed: [...needed] };
+  });
+  expect(needed.length, 'the imports read').toBeGreaterThan(20);
+  expect(listed.sort()).toEqual(needed.sort());
+});
+
 test('home: a detour at one of your stops, at the top', PHONE, async ({ page }) => {
   // A stop a notice in force names, saved: the notice staged (Connect's come and go, and with none up this checked
   // nothing).

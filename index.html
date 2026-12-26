@@ -20,6 +20,48 @@
 <link rel="preload" href="./fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./vendor/maplibre-gl.css">
 <link rel="stylesheet" href="./css/app.css">
+<!-- What the first page needs, asked for together: each file named the next only once it was in, and a first open on a
+weak signal waited on one after another. main.js's own imports, and theirs (the smoke test holds this list to them). -->
+<link rel="preload" href="./data/cvtd.json" as="fetch" crossorigin>
+<link rel="preload" href="./data/gone-stops.json" as="fetch" crossorigin>
+<link rel="preload" href="./data/alerts.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="./app/data.js">
+<link rel="modulepreload" href="./app/time.js">
+<link rel="modulepreload" href="./app/ui.js">
+<link rel="modulepreload" href="./app/rt.js">
+<link rel="modulepreload" href="./app/pointer.js">
+<link rel="modulepreload" href="./app/icons.js">
+<link rel="modulepreload" href="./app/geo.js">
+<link rel="modulepreload" href="./app/walknet.js">
+<link rel="modulepreload" href="./app/wide.js">
+<link rel="modulepreload" href="./app/views/home.js">
+<link rel="modulepreload" href="./app/holiday.js">
+<link rel="modulepreload" href="./app/views/holiday-art.js">
+<link rel="modulepreload" href="./app/ink.js">
+<link rel="modulepreload" href="./app/views/pumpkin.js">
+<link rel="modulepreload" href="./app/views/pumpkin-art.js">
+<link rel="modulepreload" href="./app/views/test.js">
+<link rel="modulepreload" href="./app/usu.js">
+<link rel="modulepreload" href="./app/views/find.js">
+<link rel="modulepreload" href="./app/places.js">
+<link rel="modulepreload" href="./app/views/hub.js">
+<link rel="modulepreload" href="./app/views/strip.js">
+<link rel="modulepreload" href="./app/towns.js">
+<link rel="modulepreload" href="./app/views/go.js">
+<link rel="modulepreload" href="./app/plan.js">
+<link rel="modulepreload" href="./app/share.js">
+<link rel="modulepreload" href="./app/views/stop.js">
+<link rel="modulepreload" href="./app/views/stopwide.js">
+<link rel="modulepreload" href="./app/views/about.js">
+<link rel="modulepreload" href="./app/push.js">
+<link rel="modulepreload" href="./app/views/ustop.js">
+<link rel="modulepreload" href="./app/views/uroute.js">
+<link rel="modulepreload" href="./app/views/routes.js">
+<script>/* a page that opens on the map (840: app/wide.js): the map's code and the data it's drawn with, as well */
+(function(){var h=location.hash,add=function(r,u){var l=document.createElement("link");l.rel=r;if(r==="preload"){l.as="fetch";l.crossOrigin=""}l.href=u;document.head.appendChild(l)};
+if(!(/^#\/(map|route)/.test(h)||/^#\/(hub|stop|usu|go|pumpkin)/.test(h)&&!matchMedia("(min-width: 840px)").matches))return;
+["app/views/map.js","app/roads.js","vendor/maplibre-gl.mjs","vendor/maplibre-gl-shared.mjs","vendor/basemaps.mjs"].forEach(function(u){add("modulepreload","./"+u)});
+["grid","usu","places","osm-places","pool","elevation","walks"].forEach(function(u){add("preload","./data/"+u+".json")})})()</script>
 </head>
 <body>
 <div id="app">

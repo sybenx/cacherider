@@ -208,6 +208,17 @@ export function inPool(lat, lon) {
 /** The POOL pickup at a bus stop, if it is one. */
 export const poolAt = si => POOL ? POOL.byStop.get(si) || null : null;
 const wordsOf = s => norm(s.replace(/'/g, '').replace(/[()&/·;,-]/g, ' ')).split(' ').filter(Boolean);   // Miller's is millers, as it's typed; other names come semicolon-joined
+/** A place's words, as a search reads them: its own name's; with its town, its other names and a church's kind; and its
+ *  kind's with its town. Kept once worked out: a couple of thousand places were read afresh at every letter typed. */
+const placeSaid = new WeakMap();
+function placeWords(p) {
+  let w = placeSaid.get(p);
+  if (!w) {
+    const town = (p.area || '').split(' · ')[0];
+    placeSaid.set(p, w = { own: wordsOf(p.name), name: wordsOf(p.name + ' ' + town + ' ' + (p.also || '') + (p.word === 'Church' ? ' church' : '')), kind: wordsOf((p.word || '') + ' ' + town) });
+  }
+  return w;
+}
 /** Places with every word of the query at the start of a word of its name or its town: 'walmart', 'regional hosp',
  *  'church hyrum'. The pamphlet's first; OpenStreetMap's after, less any a pamphlet place already stands for. */
 /** Whether a query reads as a street or an address ('500 north', 'main st, hyrum', '1400 N 500 E'): then the stops
@@ -221,21 +232,20 @@ export function searchPlaces(q, limit = 8, within = null) {
   if (!words.length) return { list: [], more: 0 };
   // A word may stand for its kind: 'chapel' or 'ward' for a church ('Middle Earth Chapel', the Middle Earth Building).
   const alts = words.map(w => [w, ...(SAME_AS[w] || [])]);
-  const hit = text => { const nw = wordsOf(text); return alts.every(a => a.some(w => nw.some(x => x.startsWith(w)))); };
-  const town = p => (p.area || '').split(' · ')[0];
+  const hit = nw => alts.every(a => a.some(w => nw.some(x => x.startsWith(w))));
   const inside = p => !within || (p.lat >= within[1] && p.lat <= within[3] && p.lon >= within[0] && p.lon <= within[2]);
   // Its name and its town ('church hyrum'); not the stop it's by, or '500 north' would find the shops there. Then its
   // kind ('dentist', 'pharmacy'), after the places named so. A church's kind goes with its name ('aztec church').
-  const mine = P.filter(p => inside(p) && hit(p.name));
+  const mine = P.filter(p => inside(p) && hit(placeWords(p).own));
   const fresh = p => !mine.some(m => distance(m.lat, m.lon, p.lat, p.lon) < 150);
-  const named = O.filter(p => inside(p) && hit(p.name + ' ' + town(p) + ' ' + p.also + (p.word === 'Church' ? ' church' : '')) && fresh(p));
+  const named = O.filter(p => inside(p) && hit(placeWords(p).name) && fresh(p));
   // A place that goes by its initials ('IDRPP') is found by them; by its long name, after the rest ('USU Institute'
   // is the Institute of Religion, not the Institute for Disability Research, Policy & Practice).
   const initials = p => (p.also.match(/\b[A-Z]{3,6}\b/g) || []).some(a => !words.includes(a.toLowerCase()));
   named.sort((a, b) => initials(a) - initials(b));
-  const kind = O.filter(p => inside(p) && !named.includes(p) && hit(p.word + ' ' + town(p)) && fresh(p));
+  const isNamed = new Set(named), kind = O.filter(p => inside(p) && !isNamed.has(p) && hit(placeWords(p).kind) && fresh(p));
   // POOL's pickup points by name, after the pamphlet's places: each a place served by POOL, with its nearest stops.
-  const pool = POOL ? POOL.stops.filter(s => inside(s) && hit(s.name)).map(s => ({ name: s.name, lat: s.lat, lon: s.lon, word: 'POOL pickup', area: '', osm: true, pool: true, pickup: true })) : [];
+  const pool = POOL ? POOL.stops.filter(s => inside(s) && hit(placeWords(s).own)).map(s => ({ name: s.name, lat: s.lat, lon: s.lon, word: 'POOL pickup', area: '', osm: true, pool: true, pickup: true })) : [];
   const all = [...mine, ...pool, ...named, ...kind];
   // An area named with other words ('USU institute', 'island pizza', 'hillcrest park'): those words inside it, after
   // whatever has every word in it. The longest name it's called by that the words hold, and the rest searched within.
