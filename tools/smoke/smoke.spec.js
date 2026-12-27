@@ -133,6 +133,21 @@ test('home: the Center line, the shuttle line, the routes', async ({ page }, inf
   await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeVisible();
 });
 
+test('the map made behind a phone\'s home page is its own size before it\'s asked for, and the town\'s framed for the phone turned since', PHONE, async ({ page }) => {
+  // Made at MapLibre's 400 by 300, the first stop tapped waited on its canvas built again and the town framed.
+  const canvas = () => page.evaluate(() => { const c = document.querySelector('#map canvas.maplibregl-canvas'); return c && [c.style.width, c.style.height]; });
+  const box = () => page.evaluate(() => { const b = document.querySelector('#body').getBoundingClientRect(); return [b.width + 'px', b.height + 'px']; });
+  await open(page, '#/');
+  await expect.poll(canvas, { timeout: 20_000 }).toEqual(await box());
+  await page.waitForTimeout(2500);   // its style loaded since, which put it back
+  expect(await canvas()).toEqual(await box());
+  await expect(page.locator('#mapcol')).toBeHidden();
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: width - 40, height: height - 200 });
+  await go(page, '#/map');
+  await expect.poll(canvas).toEqual(await box());
+});
+
 test('a tap restyles what changed, not every element on the page', WIDE, async ({ page }) => {
   // A rule like `:has(> .hubsheet) > *` had the browser restyle all sixteen hundred at any change anywhere: none come back.
   await open(page, '#/map');

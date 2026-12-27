@@ -87,6 +87,7 @@ svg { display: block; flex: none; }
 #mapcol { display: none; position: relative; background: var(--color-surface); overflow: hidden; }   /* a card slid out below is clipped, not scrolled to */
 #body.map-open #side { display: none; }
 #body.map-open #mapcol { display: block; flex: 1; }
+#mapcol.sizing { display: block; position: absolute; inset: 0; visibility: hidden; }   /* a phone's, being made behind the page (map.js made) */
 #tabs {
   flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--cr-line);   /* three, and a season's (main.js) */
   padding: 0 8px env(safe-area-inset-bottom); background: var(--color-bg); position: relative; z-index: 500;

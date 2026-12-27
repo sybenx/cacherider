@@ -1024,16 +1024,24 @@ function squaresOnDemand(m) {
 /** The map made ready before it's asked for: the app's first page up, it's built out of sight (its style, sprites,
  *  glyphs, worker and the route lines), so the first tap on the Map or the Transit Center finds it drawn, not a beat
  *  and a half of loading. */
-export function warm(app) { shapes(); init(app).catch(() => { /* made when it's asked for, then */ }); }
+export function warm(app) {
+  shapes(); init(app).catch(() => { /* made when it's asked for, then */ });
+  (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => tripRoute(-1), { timeout: 3000 });   // every trip's stops gone through once, for the order a route calls in: the first stop's page asked for it
+}
 
 // Made once: a first page and the feed's first redraw both asked for it at once, and each made a map.
-let initP = null, bornCam = null, homePending = true;
+let initP = null, bornCam = null, homePending = true, homeMade = null;   // homeMade: where the rider was, and the size, the map was framed for out of sight
 function init(app) { return initP ??= made(app).catch(e => { initP = null; throw e; }); }
 async function made(app) {
   if (map) return;
   await loadTiles();
   col.innerHTML = '<div id="map"></div>' + chrome();
   const center = homeCentre();
+  // Made behind a phone's page, it's laid out at its own size for as long as making it takes (nothing's painted in
+  // between), and framed. Hidden it had none: made at MapLibre's 400 by 300, the first stop tapped had the canvas built
+  // again, drawn and the town framed before its own page could show, a fifth of a second on a slow phone.
+  const unseen = !document.getElementById('map').clientWidth;
+  col.classList.toggle('sizing', unseen);
   // Tiles kept across the Center (zoom 18) and the town (13): MapLibre's cache drops tiles more than five zoom levels
   // from the one on screen, which is just the gap between the two, so each tab's tiles were gone when it came back,
   // gray till fetched again, whatever was built ahead. Ten levels, and room for a few hundred small tiles.
@@ -1049,6 +1057,8 @@ async function made(app) {
   // Our own changes to its style go in unchecked: MapLibre copies the whole style out to check each one, a dozen at a tap.
   for (const k of ['setFilter', 'setPaintProperty', 'setLayoutProperty']) { const set = map[k]; map[k] = function (...a) { return set.call(this, ...a, { validate: false }); }; }
   bornCam = { center, zoom: 13 };
+  if (unseen && map.getContainer().clientWidth) { homePending = false; homeMade = { geo: app.geo, size: map.getContainer().clientWidth + 'x' + map.getContainer().clientHeight }; panelPad(app); frameHome(app, 0); }
+  col.classList.remove('sizing');
   // Its box watched here, not by MapLibre: hidden (the Stops tab on a phone), the box is nothing, and MapLibre
   // shrank the canvas to nothing and grew it back on every tab tapped, reallocating its whole drawing buffer each
   // way, the costliest thing a tab did on a phone. A box of nothing is left be; a real change (turned, the update bar)
@@ -1057,7 +1067,7 @@ async function made(app) {
   placeControls();
   WIDE.addEventListener('change', placeControls);
   squaresOnDemand(map);
-  map.on('load', () => { ready = true; zoomBias = biasOf(map.getContainer()); applyBias(); markNear(nearIds, nearBy); addUsuImages(); makeCrumbs(map); makeXmarks(map); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); loadShapes(); searchKey = null; searchMarks(wantMarks); applySelection(); if (app.geo) placeMe(app.geo); map.resize(); liveUpdate(app); busScale(); if (focusRoute !== undefined) routeTimesSoon(focusRoute, now()); });
+  map.on('load', () => { ready = true; zoomBias = biasOf(map.getContainer()); applyBias(); markNear(nearIds, nearBy); addUsuImages(); makeCrumbs(map); makeXmarks(map); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); loadShapes(); searchKey = null; searchMarks(wantMarks); applySelection(); if (app.geo) placeMe(app.geo); sized(); liveUpdate(app); busScale(); if (focusRoute !== undefined) routeTimesSoon(focusRoute, now()); });
   map.on('idle', () => (window.requestIdleCallback || (f => setTimeout(f, 200)))(warmViews, { timeout: 2000 }));
   map.on('zoom', busScale);
   // The map's turn, for a bus's number to turn back by (app.css .bus-num): at every frame of a twist, not at its end,
@@ -4245,7 +4255,9 @@ async function showPage({ stopId, ustopId, campus, routeShort, routeArgs, uRoute
   // Made before it had a size: the home view, now there's a screen to fit it to (a stop, a route or the Center then
   // frames itself over this). The canvas brought to the box first: made hidden, it's MapLibre's 400 by 300 until the
   // resize watcher's next frame, and the town fitted into that opened two zoom levels out.
-  if (homePending) { homePending = false; sized(); frameHome(app, 0); }
+  // Framed as it was made, out of sight: that stands, unless the rider's been found or has moved since, or the phone's been turned.
+  if (homePending || (homeMade && (homeMade.geo !== app.geo || homeMade.size !== box.clientWidth + 'x' + box.clientHeight))) { homePending = false; sized(); frameHome(app, 0); }
+  if (homeMade) { homeMade = null; afterPaint(stackBuses); }   // its first showing: the buses at one spot, not reckoned while hidden
   // Measured again when it may have changed; not on every minute and feed redraw, when a resize's move events would
   // cut short a tap waiting out its double-tap beat.
   const measured = box.clientWidth + 'x' + box.clientHeight;
