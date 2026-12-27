@@ -5219,3 +5219,48 @@ test('a new version, its Reload tapped with a download hung: the new one is up i
     await expect(p.locator('#map canvas')).toBeVisible();
   } finally { await ctx.close(); srv.closeAllConnections(); srv.close(); }
 });
+
+test('the map at rest: the same thing said to it again draws nothing', WIDE, async ({ page }) => {
+  // Each word from the feed gave the map its filters and the buses' trails again, unchanged, and it built the stops'
+  // tiles and drew the whole map for them.
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
+  await open(page, '#/map');
+  await mapReady(page);
+  const drawn = await page.evaluate(async () => {
+    const m = window.__map, frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    let asked = 0; const was = m.triggerRepaint; m.triggerRepaint = function () { asked++; return was.call(this); };
+    const during = f => { const a = asked; f(); return asked - a; };   // asked as it's said, so a tile landing isn't counted
+    m.setFilter('stop-labels', null); await frame();
+    const again = during(() => { m.setFilter('stop-labels', null); m.setPaintProperty('stops', 'circle-opacity', m.getPaintProperty('stops', 'circle-opacity')); m.setLayoutProperty('stops', 'visibility', m.getLayoutProperty('stops', 'visibility')); });
+    const change = during(() => m.setFilter('stop-labels', ['==', ['get', 'id'], 'none']));
+    m.setFilter('stop-labels', null); m.triggerRepaint = was;
+    return { again, change };
+  });
+  expect(drawn.again).toBe(0);
+  expect(drawn.change).toBeGreaterThan(0);
+});
+
+for (const helps of [true, false]) test('a phone too slow for the map: ' + (helps ? 'softer on the move, sharp at rest' : 'left sharp where softer is no quicker'), PHONE, async ({ page }) => {
+  // Slow by its pixels (a weak graphics chip), or whatever is drawn (a battery saver): frames held back here to match.
+  await page.addInitScript(helps => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = f => raf(t => { const c = document.querySelector('#map canvas'); if (window.__slow && c && (!helps || c.width / c.clientWidth > 1.5)) setTimeout(() => f(performance.now()), 30); else f(t); });
+  }, helps);
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
+  await open(page, '#/map');
+  await mapReady(page);
+  const pan = () => page.evaluate(() => new Promise(done => {
+    const m = window.__map, sharp = m.getPixelRatio(); let least = sharp;
+    window.__slow = true;
+    const look = setInterval(() => { least = Math.min(least, m.getPixelRatio()); }, 10);
+    m.once('moveend', () => { clearInterval(look); done({ sharp, least }); });
+    m.panBy([120, 80], { duration: 2500, essential: true });
+  }));
+  const first = await pan();
+  expect(first.sharp).toBeGreaterThan(1.5);
+  expect(first.least).toBeLessThan(first.sharp * 0.7);
+  await expect.poll(() => page.evaluate(() => window.__map.getPixelRatio())).toBe(first.sharp);
+  const next = await pan();
+  if (helps) expect(next.least).toBeLessThan(next.sharp * 0.7); else expect(next.least).toBe(next.sharp);
+  await expect.poll(() => page.evaluate(() => window.__map.getPixelRatio())).toBe(first.sharp);
+});

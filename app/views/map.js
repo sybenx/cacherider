@@ -309,6 +309,7 @@ function crumbsGeo() {
   for (const w of A.seen || []) if (w.runs === 1) add(w.ri[0], w.path.slice(1, -1), w.id);
   return { type: 'FeatureCollection', features };
 }
+let crumbsKey = null, crumbsIn = null;   // the trails as the map last had them, and the style they're in: the same again isn't sent, the whole map drawn for it
 /** A bus's trail's square, 3 px, crisp: one a route colour, in this map's flavour. */
 function makeCrumbs(m) {
   const d = dark();
@@ -1055,7 +1056,11 @@ async function made(app) {
     // 30 tiles on a phone, and the Center and the town at once overflowed it: twenty screens, up to the 120.
     maxTileCacheSize: 120, maxTileCacheZoomLevels: 20 });
   // Our own changes to its style go in unchecked: MapLibre copies the whole style out to check each one, a dozen at a tap.
-  for (const k of ['setFilter', 'setPaintProperty', 'setLayoutProperty']) { const set = map[k]; map[k] = function (...a) { return set.call(this, ...a, { validate: false }); }; }
+  // And a change to what's there already is none: MapLibre drew the map again for each, and took a filter of null on a
+  // layer without one for a new filter, building every stop's tile again at each word from the feed.
+  const has = { setFilter: id => map.getLayer(id).filter, setPaintProperty: (id, k) => map.getPaintProperty(id, k), setLayoutProperty: (id, k) => map.getLayoutProperty(id, k) };
+  const text = v => JSON.stringify(v ?? null);
+  for (const k of Object.keys(has)) { const set = map[k]; map[k] = function (...a) { return this.getLayer(a[0]) && text(has[k](...a)) === text(a[a.length - 1]) ? this : set.call(this, ...a, { validate: false }); }; }
   bornCam = { center, zoom: 13 };
   if (unseen && map.getContainer().clientWidth) { homePending = false; homeMade = { geo: app.geo, size: map.getContainer().clientWidth + 'x' + map.getContainer().clientHeight }; panelPad(app); frameHome(app, 0); }
   col.classList.remove('sizing');
@@ -1070,6 +1075,7 @@ async function made(app) {
   map.on('load', () => { ready = true; zoomBias = biasOf(map.getContainer()); applyBias(); markNear(nearIds, nearBy); addUsuImages(); makeCrumbs(map); makeXmarks(map); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); loadShapes(); searchKey = null; searchMarks(wantMarks); applySelection(); if (app.geo) placeMe(app.geo); sized(); liveUpdate(app); busScale(); if (focusRoute !== undefined) routeTimesSoon(focusRoute, now()); });
   map.on('idle', () => (window.requestIdleCallback || (f => setTimeout(f, 200)))(warmViews, { timeout: 2000 }));
   map.on('zoom', busScale);
+  map.on('movestart', watchPace);
   // The map's turn, for a bus's number to turn back by (app.css .bus-num): at every frame of a twist, not at its end,
   // or the numbers tilted with the map till the finger let go.
   const upright = () => map.getContainer().style.setProperty('--map-bearing', map.getBearing() + 'deg');
@@ -2777,6 +2783,7 @@ function hubLabel() {
   if (!map) return;
   if (!tagWired) { tagWired = true; window.addEventListener('hashchange', hubCheck); }   // on and off with the board, not only with a move
   const want = !!D.hub && !hubOn && !MT.R && !JR && /^#\/hub/.test(location.hash);
+  if (!want && !hubTag && !inTag.size) return;   // no label, none to put away: asked at every frame of a move
   const standing = want && !rtStale() ? rt.buses.filter(b => distance(b.lat, b.lon, D.hub.lat, D.hub.lon) <= HUB_IN && !(b.speed > 1)) : [];
   inTag = new Set(standing.map(b => b.id));
   if (!want) { if (hubTag) { hubTag.marker.remove(); hubTag = null; } }
@@ -3381,10 +3388,14 @@ const pad = () => panelRight() ? { left: 0, top: 0, right: padW || 0, bottom: 0 
  *  part left clear beside the panel, so it stopped short of the east edge by half the panel and let the west run on
  *  under it. This one keeps the part you can see inside the edges, and zooms in as far as it takes to. */
 const EDGE = [[-112.4, 41.3], [-111.3, 42.4]];
+let boxSeen = null;
 function keepIn(c, z) {
   const zoom = Math.min(Math.max(+z, 8), 19);
   if (!map) return { center: c, zoom };
-  const el = map.getContainer(), p = map.getPadding(), vw = el.clientWidth - p.left - p.right, vh = el.clientHeight - p.top - p.bottom;
+  // Asked several times a frame; the box's size, read, has the page laid out there and then. On the move, the last look does.
+  const el = map.getContainer(), t = performance.now();
+  if (!boxSeen || !map.isMoving() || t - boxSeen.t > 100) boxSeen = { t, w: el.clientWidth, h: el.clientHeight };
+  const p = map.getPadding(), vw = boxSeen.w - p.left - p.right, vh = boxSeen.h - p.top - p.bottom;
   if (vw <= 0 || vh <= 0) return { center: c, zoom };
   const mx = lng => (lng + 180) / 360, my = lat => (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2;
   const lngOf = x => x * 360 - 180, latOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
@@ -3674,7 +3685,7 @@ export function liveUpdate(app) {
   if (U && uAge < U_GONE) for (const b of live.buses) place(b, 'u', () => [uQuiet ? OFF_GREY : uink(b.ri), U.routes[b.ri].name + ' · bus ' + b.name + (uQuiet ? ' · not reporting, last heard from at ' + lastSeen() : '')]);
   if (!rtStale()) for (const b of [...rt.buses, ...rt.parked]) place(b, 'c', () => { const off = offDuty(b); return [off ? OFF_GREY : dark() ? lift('#' + D.routes[b.ri].color) : '#' + D.routes[b.ri].color, routeName(b.ri, false) + ' · bus ' + b.label + (off ? ' · ' + off.toLowerCase() : (n => n ? ' · ' + busName(b.ri, n.n) : '')(busNth(b)))]; });
   for (const [id, m] of busMarkers) if (!seen.has(id)) { if (m.anim) cancelAnimationFrame(m.anim); m.marker.remove(); busMarkers.delete(id); }
-  if (ready && map.getSource('crumbs')) map.getSource('crumbs').setData(crumbsGeo());   // the trails of buses off their routes
+  if (ready && map.getSource('crumbs')) { const g = crumbsGeo(), k = JSON.stringify(g); if (k !== crumbsKey || crumbsIn !== map.style) { crumbsKey = k; crumbsIn = map.style; map.getSource('crumbs').setData(g); } }   // the trails of buses off their routes
   if (wantIn && busMarkers.has(wantIn) && /^#\/map\/bus\//.test(location.hash)) busIn(wantIn, app);
   if (wantRing && busMarkers.has(wantRing)) ringBus(wantRing);
   if (hubOn) { hubBadges(); hubBuses(); }
@@ -4459,9 +4470,9 @@ function sized(m = map) {
   if (!box.clientWidth || !box.clientHeight) return;   // hidden: fitted when it's shown
   if (m === map) { const b = biasOf(box); if (b !== zoomBias) { zoomBias = b; applyBias(); busScale(); quiet(); } }
   const r = inkRatio(box);
-  if (Math.abs(r - m.getPixelRatio()) > 0.05) {   // a size the budget draws differently: redrawn at its ratio, when it rests
+  if (!soft && Math.abs(r - m.getPixelRatio()) > 0.05) {   // a size the budget draws differently: redrawn at its ratio, when it rests
     clearTimeout(ratioWait);
-    ratioWait = setTimeout(() => { if (Math.abs(inkRatio(box) - m.getPixelRatio()) > 0.05) { m.setPixelRatio(inkRatio(box)); m.redraw(); } }, 300);
+    ratioWait = setTimeout(() => { if (!soft && Math.abs(inkRatio(box) - m.getPixelRatio()) > 0.05) { m.setPixelRatio(inkRatio(box)); m.redraw(); } }, 300);
   }
   if (cv.clientWidth === box.clientWidth && cv.clientHeight === box.clientHeight) return;
   m.resize(); m.redraw();
@@ -4473,6 +4484,49 @@ const PIXELS = 4.2e6;
 function inkRatio(box) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), w = box && box.clientWidth, h = box && box.clientHeight;
   return !w || !h ? dpr : Math.max(1, Math.min(dpr, Math.round(Math.sqrt(PIXELS / (w * h)) * 20) / 20));
+}
+/** A phone whose graphics chip can't keep up draws the map softer while it moves, a third of the pixels, and sharp again
+ *  the moment it rests. What a frame costs there is its pixels, spread over every layer, none to take out. Judged by
+ *  the frames themselves (SLOW, the middle one of ten on the move), so a phone that keeps up never softens; and held to
+ *  it: where softer isn't quicker (a processor short, a battery saver's thirty frames a second), sharp for good. */
+const SLOW = 26, SOFT = 0.6;   // ms a frame; of the sharp ratio
+let soft = false, softens = null, paceOn = false, sharpWait = 0;   // softens: null not known, true it helps, false it doesn't
+function drawAt(ratio) {
+  if (Math.abs(map.getPixelRatio() - ratio) < 0.05) return;
+  map._overridePixelRatio = ratio;   // setPixelRatio's own way, less its stop to the move under way
+  map._resizeInternal(false);
+  map.redraw();   // the canvas is cleared by its new size: drawn before it's seen
+}
+function sharpen() {
+  clearTimeout(sharpWait);
+  sharpWait = setTimeout(() => {
+    if (!soft || map.isMoving()) return;
+    soft = false;
+    drawAt(inkRatio(map.getContainer()));
+  }, 180);   // a finger lifted and put down again is one move
+}
+function watchPace() {
+  if (paceOn || softens === false || !coarse() || !map.getContainer().clientWidth) return;   // a desk's gained nothing by it, measured
+  paceOn = true;
+  let last = 0, took = [], before = 0;
+  const mid = () => took.sort((a, b) => a - b)[took.length >> 1];
+  const soften = () => { const to = Math.max(1, inkRatio(map.getContainer()) * SOFT); if (to > map.getPixelRatio() - 0.05) return false; soft = true; drawAt(to); return true; };
+  const step = t => {
+    if (!map.isMoving()) { paceOn = false; if (soft) sharpen(); return; }
+    if (softens && !soft) soften();
+    if (softens === null) {
+      if (last && t - last < 500) took.push(t - last);   // longer: the page was away
+      last = t;
+      if (took.length >= 10) {
+        const m = mid();
+        took = [];
+        if (!before) { if (m > SLOW) { if (soften()) { before = m; last = 0; } else softens = false; } }
+        else { softens = m < before * 0.8; if (!softens) { soft = false; drawAt(inkRatio(map.getContainer())); paceOn = false; return; } }
+      }
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 const alongs = new WeakMap();   // a line's own: its points by how far along, whether it comes round, where its stops are. Not kept on the line: the map sends those off whole
