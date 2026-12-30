@@ -228,7 +228,7 @@ svg { display: block; flex: none; }
 .gowhen-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gowhen-pick[hidden] { display: none; }
 /* a new time being picked: the answer to the old one stands back till Set (it read as the new one's) */
-.gowhen:has(.gowhen-pick:not([hidden])) ~ *, .gohead:has(.gowhen-pick:not([hidden])) ~ * { opacity: .25; }
+.gowhen:has(.gowhen-pick:not([hidden])) ~ :is(.callout, .dayhead, .jsum, .walkall), .gohead:has(.gowhen-pick:not([hidden])) ~ .journeysheet { opacity: .25; }
 .gowhen-pick .input { width: auto; flex: 1 1 140px; min-height: 44px; }
 .badges { display: flex; gap: 4px; flex-wrap: wrap; }
 .badges.wide { gap: 6px; }
