@@ -3,7 +3,7 @@
 import { D, stop, stopIndex, distance, tripStops, POOL, inPool, poolHours, nextAt, recent, timesOn, corridor, tripEnd, closedRoutes, agencyRuns, offDayWords, nearest, quietWords } from '../data.js';
 import { rt, busOn, nextStopOf, isLoop } from '../rt.js';
 import { clockText, clock, relative, metres, fmtDay, dayName, now, dayFrom, isGone, minsTo } from '../time.js';
-import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo, routeName, sideWords } from '../ui.js';
+import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo, sideWords } from '../ui.js';
 import { pickList } from './find.js';
 import { journeys } from '../plan.js';
 import { walkHref } from '../pointer.js';
@@ -50,10 +50,10 @@ function fromOnly(at) {
   const parts = [html`<div class="backbar"><a class="btn btn-ghost" href="#/map/${path}" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Back</a></div>`];
   parts.push(html`<div class="head tight"><span class="eyebrow">Directions by bus</span><h1>From ${name}</h1></div>`);
   // And back the other way: to it, the start still to choose.
-  parts.push(html`<div class="head tight pickhead"><h2>Where to?</h2><a class="btn btn-ghost pick-swap" href="#/go/${key}">${icon('swap', 18)}Swap</a></div>`);
+  parts.push(html`<div class="head tight pickhead"><h2>Where to?</h2><a class="btn btn-ghost pick-swap" href="#/go/${key}${timeTail()}">${icon('swap', 18)}Swap</a></div>`);
   parts.push(endPicker({ from: key }, html`<button type="button" class="sp-main blueprint" id="go-home" data-from="${path}">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b></span></button>
     ${hubBay ? html`<a class="sp-row" href="#/go/${hubBay}/${path}">${icon('hub', 22)}<span class="col"><b>${D.hub.name}</b></span></a>` : ''}
-    <a class="sp-row" href="#/map/to/${key}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>`));
+    <a class="sp-row" href="#/map/to/${key}${timeTail()}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>`));
   return { html: parts.join(''), mount, title: 'Directions' };
 }
 
@@ -76,7 +76,6 @@ const fromNameOf = ({ at, fromSi }) => at ? spotName(at) : fromSi !== undefined 
  *  them. From, tapped, opens the start picker under the pair (once there's a start; without one the picker is the page). */
 function headOf(to, e, at, t, clockNow = now()) {
   const { spot, d, name, fromSi, origin, dest } = e;
-  const key = encodeURIComponent(to);   // the destination in the search's address
   const geo = app.geo;
   const back = spot ? `#/map/at/${d.lat.toFixed(5)},${d.lon.toFixed(5)}/${encodeURIComponent(d.label)}` : `#/stop/${d.id}`;
   const chosen = !!at || fromSi !== undefined;
@@ -89,25 +88,24 @@ function headOf(to, e, at, t, clockNow = now()) {
   // The other way round: from where this goes to, to where it starts (where you are, as the spot the phone has).
   const toKey = at ? spotKey(at.lat, at.lon, at.label) : fromSi !== undefined ? stop(fromSi).id : geo ? spotKey(geo.lat, geo.lon, 'where you are') : null;
   const fromPath = spot ? atPath({ lat: d.lat, lon: d.lon, label: d.label || name }) : d.id;
-  const swap = toKey ? html`<a class="pr-swap" href="#/go/${toKey}/${fromPath}" aria-label="Swap from and to">${icon('swap', 20)}</a>` : '';
+  const swap = toKey ? html`<a class="pr-swap" href="#/go/${toKey}/${fromPath}${timeTail()}" aria-label="Swap from and to">${icon('swap', 20)}</a>` : '';
   const from = origin ? {
     pair: html`<div class="pair"><div class="pr"><span class="pr-k">From</span><button type="button" class="pr-v" id="go-from" aria-expanded="${fromOpen ? 'true' : 'false'}">${icon(at ? 'pin' : fromSi !== undefined ? 'stops' : 'near', 16)}<span>${fromName}</span>${icon('down', 14)}</button></div>
       <div class="pr"><span class="pr-k">To</span><span class="pr-v">${icon(spot ? 'pin' : 'stops', 16)}<span>${name}</span></span></div>${swap}</div>`,
     // The picker only once it's opened (mount redraws the page for it): built on every redraw, hidden, it planned the
     // way from the Center each minute and each feed, for nothing.
-    picker: fromOpen ? html`<div class="fromacts">${startPicker(to, e, key, hubBay, clockNow)}</div>` : html`<div class="fromacts" hidden></div>`,
+    picker: fromOpen ? html`<div class="fromacts">${startPicker(to, e, hubBay, clockNow)}</div>` : html`<div class="fromacts" hidden></div>`,
     save: tripSave(to, fromSi !== undefined ? stop(fromSi).id : at ? atPath(at) : geo ? hereEnd(geo) : null),
   } : null;
-  return { parts, key, hubBay, from };
+  return { parts, hubBay, from };
 }
 /** One end of a journey, picked: a box to type a stop, a place or an address in, what it finds in place of the other ways
  *  of saying it (`ways`) while there's a word in it. The box is here, not a link to the search page dressed as one: the
  *  page changed under the first letters and they were lost (four of seven testers, 2026-12-30). What's typed is kept
- *  through the page's redraws, for this end alone. `pick`: { to } where they're going, or { from } where they start. */
-let endQ = '', endFor = '';
+ *  through the page's redraws, and gone with the page, as the start's choices are. `pick`: { to } where they're going, or { from } where they start. */
+let endQ = '', endOn = location.hash.split('?')[0];
+window.addEventListener('hashchange', () => { const p = location.hash.split('?')[0]; if (p !== endOn) { endOn = p; endQ = ''; fromOpen = false; } });   // before main.js's own, which draws the page
 function endPicker(pick, ways) {
-  const k = pick.to ? 'to ' + pick.to : 'from ' + pick.from;
-  if (endFor !== k) { endFor = k; endQ = ''; }
   return html`<div class="startpick"><form class="search sp-find" role="search" data-end="${pick.to ? 'to' : 'from'}" data-key="${pick.to || pick.from}"><input class="input" type="search" placeholder="Stop, place or address" value="${endQ}" autocomplete="off" aria-label="${pick.to ? 'Where from' : 'Where to'}: a stop, a place or an address"><span class="lead">${icon('search', 22)}</span></form>
     <div class="sp-found">${endQ ? html.raw(pickList(endQ, pick, timeTail())) : ''}</div>
     <div class="sp-ways"${endQ ? ' hidden' : ''}>${ways}</div></div>`;
@@ -117,11 +115,11 @@ const timeTail = () => { const t = new URLSearchParams(location.hash.split('?')[
 /** The start, picked: search for a stop, place or address; where I am, the one main action; then the Transit Center
  *  (with the way from it, worked out), a spot on the map, and the places this phone knows (saved, and stops opened
  *  lately), each a row. The destination itself is never offered. */
-function startPicker(to, e, key, hubBay, clockNow) {
+function startPicker(to, e, hubBay, clockNow) {
   const { d, spot, dest } = e;
   const hubSi = D.hub.bays[0] ? D.hub.bays[0].stop : undefined;
   let hubPreview = '';
-  if (hubSi !== undefined && !(d && d.hub)) {
+  if (hubSi !== undefined && !(d && d.hub) && !timeTail()) {   // for now: not said over a time picked
     try {
       const f = journeys({ si: hubSi }, dest, clockNow, 2, null, true), p = f && f.plans && f.plans[0];
       if (f && f.walk !== undefined) hubPreview = f.walk ? `A ${walked(f.walk)} walk` : '';
@@ -137,7 +135,7 @@ function startPicker(to, e, key, hubBay, clockNow) {
   const tail = timeTail();
   return endPicker({ to }, html`<button type="button" class="sp-main blueprint" id="go-near">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b></span></button>
     ${hubBay && !(d && d.hub) ? html`<a class="sp-row" href="#/go/${to}/${hubBay}${tail}">${icon('hub', 22)}<span class="col"><b>${D.hub.name}</b><span class="sub">${hubPreview || 'Every route starts here'}</span></span></a>` : ''}
-    <a class="sp-row" href="#/map/from/${to}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>
+    <a class="sp-row" href="#/map/from/${to}${timeTail()}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>
     ${saved.length || lately.length ? html`<div class="sp-sec">Saved and recent</div>${saved.map(p => html`<a class="sp-row" href="#/go/${to}/${atPath(p)}${tail}">${icon('star', 22)}<span class="col"><b>${spotName(p)}</b></span></a>`)}${lately.map(si => html`<a class="sp-row" href="#/go/${to}/${stop(si).id}${tail}">${icon('history', 22)}<span class="col"><b>${stop(si).hub ? D.hub.name : stopTitle(si)}</b></span></a>`)}` : ''}`);
 }
 
@@ -204,7 +202,7 @@ const tooLate = c => html`<div class="callout">${icon('info', 20)}<div><b>No bus
  *  last way there is, a tap to it. */
 function noneAfter(e, fixed, plans, clockNow) {
   if (!fixed || fixed.by || !plans.length || !plans[0].day) return '';
-  const day = dayWord(fixed.ymd), runs = agencyRuns(fixed.ymd), L = runs ? lastWay(e, fixed.ymd) : null;
+  const day = dayWord(fixed.ymd), runs = agencyRuns(fixed.ymd), L = runs ? lastWay(e, fixed.ymd, planNetBy()) : null;   // the shuttle too, by its hours
   const gone = !!L && fixed.ymd === clockNow.ymd && L.leave <= clockNow.min;
   const last = !L || L.leave >= fixed.min ? '' : gone ? html`The last way there left at ${clockText(L.leave)}. ` : html`<a href="${hashWith(L.ymd + '-' + String(Math.floor(L.leave / 60)).padStart(2, '0') + String(L.leave % 60).padStart(2, '0'))}">The last way there: leave by ${clockText(L.leave)}</a><br>`;
   return html`<div class="callout">${icon('info', 20)}<div><b>${runs ? `No bus there after ${clockText(fixed.min)} ${day}` : `No buses ${day}`}</b><div class="sub">${last}The next way there:</div></div></div>`;
@@ -234,12 +232,12 @@ export function render({ to, from, at, plan, t }, clockNow) {
   if (to === '-' && at) return fromOnly(at);
   const e = ends({ to, from, at }), { spot, dest, d, name, origin } = e;
   if (dest === undefined) return { html: html`<div class="backbar"><a class="btn btn-ghost" href="#/">${icon('back', 22)}Stops</a></div><div class="empty"><h2>No such stop</h2></div>`, title: 'Directions' };
-  const { parts, key, hubBay, from: fromCtl } = headOf(to, e, at, t, clockNow);
+  const { parts, hubBay, from: fromCtl } = headOf(to, e, at, t, clockNow);
   if (!origin) {
     // Swap here too, as between From and To once there's a start: the stop page's one Directions button comes here, and
     // this is its way to start from the stop instead (it had a From here button of its own).
     const here = spot ? atPath({ lat: d.lat, lon: d.lon, label: d.label || name }) : atPath({ lat: d.lat, lon: d.lon, label: d.hub ? D.hub.name : stopTitle(dest) });
-    parts.push(html`<div class="head tight pickhead"><h2>Where from?</h2><a class="btn btn-ghost pick-swap" href="#/go/-/${here}">${icon('swap', 18)}Swap</a></div>`, startPicker(to, e, key, hubBay, clockNow));
+    parts.push(html`<div class="head tight pickhead"><h2>Where from?</h2><a class="btn btn-ghost pick-swap" href="#/go/-/${here}${timeTail()}">${icon('swap', 18)}Swap</a></div>`, startPicker(to, e, hubBay, clockNow));
     return { html: parts.join(''), mount, title: 'Directions' };
   }
 
@@ -620,29 +618,31 @@ function walkAll(J, P, c) {
 /** A way with the shuttle at a time picked: its arrival the latest it could be, not a time it's due. */
 const worstOf = p => p.legs.some(l => l.kind === 'ride' && l.u && l.t.every);
 /** Which bus to get on, in words: 'Toward Richmond'; a loop by its name. One that goes round from the Transit Center and
- *  back is its route and the places on it, 'Route 12 · Hyrum, then Transit Ctr': 'Toward Hyrum' read as the wrong way
- *  to a rider in Hyrum, going in. One begun out there and ending at the Center is toward the Center. */
+ *  back is the places on it, its badge beside them: 'Toward N Logan' read as the wrong way
+ *  to a rider leaving the hospital there. One begun out there and ending at the Center is toward the Center. */
 function toward(l) {
   if (l.u) return U.routes[l.r].name;
   const h = headsign(l.t);
   if (/loop$/i.test(h)) return h;
   const st = tripStops(l.t.trip), te = tripEnd(l.t.trip), home = !!te && stop(te.si).hub, round = home && st.length && stop(st[0][1]).hub;
   if (home && st.length && !round) return 'Toward ' + D.hub.name;
-  return /^to /i.test(h) ? (round ? routeName(l.r, false) + ' · ' : 'Toward ') + h.slice(3) : h;
+  return /^to /i.test(h) ? (round ? '' : 'Toward ') + h.slice(3) : h;
 }
 /** Where to get on: the stop, a tap to its page and where it is on the map; its address; and the side of the street,
  *  where there's a stop across it: 'East side of the street'. */
 function standAt(x) {
   const h = said(x), side = isU(x) ? '' : streetSide(x);
-  return html`<a class="name tl-stop" href="${stopHref(x)}">${stopWords(x)}</a>${side || h && h.addr ? html`<span class="sub addr">${[h && h.addr, side].filter(Boolean).join(' · ')}</span>` : ''}`;
+  return html`<a class="name tl-stop" href="${stopHref(x)}">${stopWords(x)}</a>${side || h && h.addr ? html`<span class="sub addr">${[h && h.addr, h && h.addr ? side : cap(side)].filter(Boolean).join(' · ')}</span>` : ''}`;
 }
 /** The side a stop's pole is on, from its place beside the stop across the road; only where the way its buses run says
  *  the same (they keep right: northbound, the east side). '' where there's none across, or the two don't agree. */
 function streetSide(si) {
   const s = stop(si);
+  // By its address first: one numbered east or west is on a street running that way, its sides north and south.
+  const runs = /^\d+ (n|s|e|w|north|south|east|west)\b/i.exec(s.name);
   if (s.hub || !s.twin) return '';
   const t = stop(s.twin[0]), q = sideWords(si, s.twin[0]).qa;
-  if (q === null) return '';
+  if (q === null || runs && /^[ew]/i.test(runs[1]) !== (q % 2 === 1)) return '';
   const de = (s.lon - t.lon) * Math.cos(s.lat * Math.PI / 180), dn = s.lat - t.lat;
   const [name, off] = [['east', de], ['south', -dn], ['west', -de], ['north', dn]][q];
   return off * 111320 >= 5 ? name + ' side of the street' : '';
@@ -754,11 +754,11 @@ function firstWay(e, clockNow) {
 /** The last way of the day, by the timetable: arriving by the end of the service day, the latest leaving (plan.js, as
  *  'Arrive by' asks). Worked out once a day for each way round: the timetable's, so it doesn't move with the feed. */
 const lastKept = new Map();
-function lastWay(e, ymd) {
-  const k = [ymd, JSON.stringify(e.origin), JSON.stringify(e.dest)].join('|');
+function lastWay(e, ymd, sh = null) {
+  const k = [sh ? 'u' : '', ymd, JSON.stringify(e.origin), JSON.stringify(e.dest)].join('|');
   if (!lastKept.has(k)) {
     if (lastKept.size > 4 * CAP) lastKept.clear();   // each trip's two ways round, and room for the day after
-    const f = journeys(e.origin, e.dest, { ymd, dow: dayFrom(ymd).dow, min: 0, sec: 0 }, 8, null, false, 48 * 60 - 1);
+    const f = journeys(e.origin, e.dest, { ymd, dow: dayFrom(ymd).dow, min: 0, sec: 0 }, 8, sh, false, 48 * 60 - 1);
     lastKept.set(k, (f.plans || [])[0] || null);
   }
   return lastKept.get(k);
@@ -877,6 +877,7 @@ function mount(el, _app, inCard = false) {
   const find = el.querySelector('.sp-find');
   if (find) {
     const box = find.querySelector('input'), found = el.querySelector('.sp-found'), ways = el.querySelector('.sp-ways');
+    if (box !== document.activeElement && box.value !== endQ) box.value = endQ;   // a redraw leaves an input's words alone
     let wait;
     const show = () => {
       endQ = box.value.trim();
@@ -891,7 +892,6 @@ function mount(el, _app, inCard = false) {
       el.classList.remove('peek'); delete el.dataset.tall;
       requestAnimationFrame(() => { el.scrollTop += find.getBoundingClientRect().top - el.getBoundingClientRect().top - 12; });
     };
-    el.querySelector('.startpick').addEventListener('click', ev => { if (ev.target.closest('a[href]')) { fromOpen = false; endQ = ''; } });
   }
   // Where I am: the phone asked for its fix now, and the directions from it (the time picked kept).
   const b = el.querySelector('#go-near');

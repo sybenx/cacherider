@@ -16,7 +16,7 @@ import { U, stopRowU, chip, live, shuttleWords, offHours, isStale, board, hasDat
 import { results, placeRows } from './find.js';
 import { placeNamed } from '../places.js';
 import { hubHero, mount as hubMount } from './hub.js';
-import { byWalk, spotOf, spotKey, walkMins } from '../geo.js';
+import { byWalk, spotKey, walkMins } from '../geo.js';
 import { isWide } from '../wide.js';
 import { tripCards } from './go.js';
 
@@ -114,7 +114,7 @@ function landing(clockNow, app) {
   parts.push(html`<div class="ask${first ? '' : ' land-where'}">
     <form class="search" id="search" role="search"><input class="input" type="search" placeholder="Where to?" autocomplete="off" aria-label="Search stops, places and routes"><span class="lead">${icon('search', 22)}</span></form>
     ${first ? html`<button class="btn btn-primary btn-lg blueprint" id="near-ask" type="button">${corners()}${icon('near', 20)}Show the stops near me</button>
-      <a class="btn btn-secondary btn-lg" href="#/map/me">${icon('pin', 20)}Pick a spot on the map</a>` : whereFrom(geo)}</div>`);
+      <a class="btn btn-secondary btn-lg" href="#/map/me">${icon('pin', 20)}Pick where I am on the map</a>` : whereFrom(geo)}</div>`);
   parts.push(homeLine(geo, trips), hubLine(clockNow), shuttleLine(clockNow), isWide() ? '' : routesLine());   // wide, the chips below are the routes
   // And what the app does, shown rather than said: the stops with the most buses today (by the timetable's departures,
   // not by riders: there's no count of those, so not 'popular' or 'busiest'), with their next buses.

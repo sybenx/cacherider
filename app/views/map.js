@@ -1189,7 +1189,7 @@ async function made(app) {
       const st = hits.filter(f => f.layer.id.startsWith('stops')).sort((a, b) => near(a) - near(b))[0];
       const pl = !st && all.filter(f => !f.layer.id.startsWith('stops') && f.layer.id !== 'pool-stops').sort((a, b) => near(a) - near(b))[0];
       const at = pl ? { lat: pl.geometry.coordinates[1], lon: pl.geometry.coordinates[0], label: pl.properties.name } : { lat: e.lngLat.lat, lon: e.lngLat.lng, label: whereabouts(e.lngLat.lat, e.lngLat.lng) };
-      location.hash = pickFor ? `#/go/${pickFor}/${st ? st.properties.id : atPath(at)}` : `#/go/${st ? st.properties.id : spotKey(at.lat, at.lon, at.label)}/${atPath(spotOf(pickTo))}`;
+      location.hash = (pickFor ? `#/go/${pickFor}/${st ? st.properties.id : atPath(at)}` : `#/go/${st ? st.properties.id : spotKey(at.lat, at.lon, at.label)}/${atPath(spotOf(pickTo))}`) + (location.hash.match(/\?t=[^&]*/) || [''])[0];
       return;
     }
     // A way drawn: one of its stops tapped is that stop, as anywhere (Back comes to the way again); nothing else.
@@ -1219,7 +1219,7 @@ async function made(app) {
     // nearest it, and the directions a tap away.
     if (pickFor || pickTo) {
       const st = hits.find(f => f.layer.id.startsWith('stops'));
-      if (st) { location.hash = pickFor ? `#/go/${pickFor}/${st.properties.id}` : `#/go/${st.properties.id}/${atPath(spotOf(pickTo))}`; return; }
+      if (st) { location.hash = (pickFor ? `#/go/${pickFor}/${st.properties.id}` : `#/go/${st.properties.id}/${atPath(spotOf(pickTo))}`) + (location.hash.match(/\?t=[^&]*/) || [''])[0]; return; }
       const { lat, lng } = e.lngLat;
       showAt({ lat, lon: lng, label: whereabouts(lat, lng) }, app, now(), pickFor, pickTo);
       return;
@@ -4010,8 +4010,8 @@ function showAt(at, app, clockNow, forId = null, toFrom = null, road = null, swa
   // to a stop, place or address asked for next.
   // Directions up, a long press: this spot as the start instead, or as where to (the time picked kept).
   const go = swap ? html`<div class="open"><a class="btn btn-primary btn-lg btn-block blueprint" href="#/go/${swap.to}/${atPath(at)}${swap.q === '?' ? '' : swap.q}">${corners()}Start from here</a><a class="btn btn-secondary btn-lg blueprint" href="#/go/${spotKey(at.lat, at.lon, at.label)}${swap.from ? '/' + swap.from : ''}${swap.q === '?' ? '' : swap.q}">Go here instead</a></div>`
-    : forId ? html`<div class="open"><a class="btn btn-primary btn-lg blueprint" href="#/go/${forId}/${atPath(at)}">${corners()}Directions from here</a></div>`
-    : toFrom ? html`<div class="open"><a class="btn btn-primary btn-lg blueprint" href="#/go/${spotKey(at.lat, at.lon, at.label)}/${atPath(spotOf(toFrom))}">${corners()}Directions to here</a></div>`
+    : forId ? html`<div class="open"><a class="btn btn-primary btn-lg blueprint" href="#/go/${forId}/${atPath(at)}${(location.hash.match(/\?t=[^&]*/) || [''])[0]}">${corners()}Directions from here</a></div>`
+    : toFrom ? html`<div class="open"><a class="btn btn-primary btn-lg blueprint" href="#/go/${spotKey(at.lat, at.lon, at.label)}/${atPath(spotOf(toFrom))}${(location.hash.match(/\?t=[^&]*/) || [''])[0]}">${corners()}Directions to here</a></div>`
     : html`<div class="open"><a class="btn btn-primary btn-lg btn-block blueprint" href="#/go/${spotKey(at.lat, at.lon, at.label)}">${corners()}Directions to here</a><a class="btn btn-secondary btn-lg blueprint" href="#/go/-/${atPath(at)}">From here</a></div>`;
   // On a road, its routes' next buses only, each with where it's going, and the routes as rows that open them.
   const next = i => nextAt(i, 1, clockNow, 8, road ? t => road.includes(t.r) : undefined)[0];

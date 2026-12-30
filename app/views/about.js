@@ -10,12 +10,15 @@ import { TEST } from './test.js';
 import { canPush, needsHome, pushSub, pushOn, pushOff, PUSH_FAILED } from '../push.js';
 
 export function render({ section }, clockNow) {
+  // Come to from a notice: the alerts, under their own name, and nothing else (the settings ran on below them).
+  const only = section === 'alerts';
   const left = html`<div class="backbar"><a class="btn btn-ghost" href="#/" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Stops</a></div>
-    ${section === 'alerts' ? html`<div class="head" id="alerts"><h1>Service alerts</h1></div>` : html`<div class="head"><h1>Settings &amp; about</h1></div>
+    ${only ? html`<div class="head" id="alerts"><h1>Service alerts</h1></div>` : html`<div class="head"><h1>Settings &amp; about</h1></div>
     <div class="section" id="alerts">${icon('ban', 16)}Service alerts</div>`}
     ${alertsBlock(clockNow, section === 'alerts')}
-    ${notifyRow()}
-    <div class="section">${icon('sliders', 16)}Settings</div>
+    ${notifyRow()}`;
+  if (only) return { title: 'Service alerts', html: left.s, mount };
+  const settings = html`<div class="section">${icon('sliders', 16)}Settings</div>
     <div class="setrows">
       <div class="setrow"><div class="col"><span class="t">Light or dark</span></div>${themeButton('theme')}</div>
       <div class="setrow"><div class="col"><span class="t">Clock</span></div><div class="seg" role="group" aria-label="Clock"><button type="button" data-clock="12" aria-pressed="${is24() ? 'false' : 'true'}">12-hour</button><button type="button" data-clock="24" aria-pressed="${is24() ? 'true' : 'false'}">24-hour</button></div></div>
@@ -57,7 +60,7 @@ export function render({ section }, clockNow) {
     <div class="fine">Cache Rider isn't affiliated with ${D.agency.name} (${D.agency.brand})${[...(U && U.agency ? [U.agency] : []), ...others.map(r => r.op.name)].map((x, i, xs) => (i === xs.length - 1 ? ' or ' : ', ') + x).join('')}.</div>`;
   return {
     title: 'Settings',
-    html: left.s + right.s,
+    html: left.s + settings.s + right.s,
     mount,
   };
 }
@@ -140,6 +143,7 @@ async function mount(el) {
     const box = el.querySelector('#install-about'); if (box) { box.innerHTML = installBlock().s; mount(el); }
   };
   const btn = el.querySelector('#save-map');
+  if (!btn) return;   // the alerts alone
   const note = el.querySelector('#offline-note');
   const label = (ic, text) => { btn.innerHTML = corners().s + icon(ic, 20).s + text; };
   const status = async () => {

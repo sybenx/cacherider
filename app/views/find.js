@@ -11,31 +11,26 @@ import { rt, rtStale, rtHasData, rtSeen, offDuty, busNth } from '../rt.js';
 import { myPlaces } from '../places.js';
 import { townsReady, townAt } from '../towns.js';
 
-/** One end of a journey being asked for: `to`, a stop or spot being gone to (a result is the start), or `from`, a spot
- *  being set off from (a result is where to); each with its name. Null for a plain search. */
-export function pickOf(to, from) {
-  const name = k => { const sp = spotOf(k); if (sp) return sp.label || 'the spot you picked'; const si = D.stopById[k]; return si === undefined ? null : stop(si).hub ? D.hub.name : stop(si).name; };
-  if (to && name(to) !== null) return { to, name: name(to) };
-  if (from && spotOf(from)) return { from, name: name(from) };
-  return null;
-}
-/** Where a result leads while an end is being picked: a stop by its id, or a spot { lat, lon, label }. */
+/** Where a result leads while one end of a journey is being picked (`pick`: { to } where it's going, the result its
+ *  start; { from } where it sets off, the result where to): a stop by its id, or a spot { lat, lon, label }. */
 export function endHref(pick, id, sp) {
   if (pick.to) return `#/go/${pick.to}/${sp ? atPath(sp) : id}`;
   return `#/go/${sp ? spotKey(sp.lat, sp.lon, sp.label) : id}/${atPath(spotOf(pick.from))}`;
 }
 /** What's typed for one end of a journey, found: a row each, and a tap is that end. No next buses and no stops round an
  *  address: they're buses there, not the rider's way, and their big times drew the tap from the address itself. The
- *  rider's own places first, then as a search has them: a street's stops, or a name's places. `tail`, the time picked. */
+ *  rider's own places first, then as a search has them: a street's stops, or a name's places. Never the other end again. `tail`, the time picked. */
 export function pickList(q, pick, tail = '') {
   const row = (ic, name, sub, id, sp) => html`<a class="sp-row" href="${endHref(pick, id, sp)}${tail}">${icon(ic, 22)}<span class="col"><b>${name}</b>${sub ? html`<span class="sub">${sub}</span>` : ''}</span></a>`;
   const other = pick.to || pick.from, st = sayStreets(q), addr = parseAddress(st.q);
   const town = p => { const t = townsReady() ? townAt(p.lon, p.lat) : ''; return t && !p.name.includes(t) ? t : ''; };
-  const mine = placesNamed(q).map(p => row('star', p.name, p.label && p.label !== p.name ? p.label : '', null, { lat: p.lat, lon: p.lon, label: p.name }));
+  const osp = spotOf(other), osi = osp ? undefined : D.stopById[other];
+  const isOther = p => !!osp && Math.abs(p.lat - osp.lat) < 1e-4 && Math.abs(p.lon - osp.lon) < 1e-4;
+  const mine = placesNamed(q).filter(p => !isOther(p)).map(p => row('star', p.name, p.label && p.label !== p.name ? p.label : '', null, { lat: p.lat, lon: p.lon, label: p.name }));
   const found = search(st.q), hub = found.some(i => stop(i).hub) && D.hub.bays[0], stops = found.filter(i => !stop(i).hub && stop(i).id !== other);
-  const hubRows = hub ? [row('hub', D.hub.name, D.hub.address, stop(D.hub.bays[0].stop).id)] : [];
-  const addrs = (addr ? geocode(addr, 1) : []).map(a => row('pin', a.label, a.town + townState(a.town), null, { lat: a.lat, lon: a.lon, label: a.label + ', ' + a.town }));
-  const spots = searchPlaces(q), places = spots.list.map(p => row('pin', p.name, [p.osm ? p.word : CATS[p.cat], town(p) || (p.osm ? p.area : '')].filter(Boolean).join(' · '), null, { lat: p.lat, lon: p.lon, label: p.name }));
+  const hubRows = hub && !(osi !== undefined && stop(osi).hub) ? [row('hub', D.hub.name, D.hub.address, stop(D.hub.bays[0].stop).id)] : [];
+  const addrs = (addr ? geocode(addr, 1) : []).filter(a => !isOther(a)).map(a => row('pin', a.label, a.town + townState(a.town), null, { lat: a.lat, lon: a.lon, label: a.label + ', ' + a.town }));
+  const spots = searchPlaces(q), places = spots.list.filter(p => !p.pickup && !isOther(p) && p.name !== D.hub.name).map(p => row('pin', p.name, [p.osm ? p.word : CATS[p.cat], town(p) || (p.osm ? p.area : '')].filter(Boolean).join(' · '), null, { lat: p.lat, lon: p.lon, label: p.name }));
   const campus = searchUSU(q).stops.filter(i => U.stops[i].routes.length && !U.shared[i]).slice(0, 4).map(i => row('stops', U.stops[i].name, U.name + ' stop', null, { lat: U.stops[i].lat, lon: U.stops[i].lon, label: U.stops[i].name }));
   const stopRows = stops.slice(0, 8).map(i => { const s = stop(i); return row('stops', s.name + (s.town && s.town !== D.hub.town ? ', ' + s.town : ''), ['Bus stop', s.by].filter(Boolean).join(' · '), s.id); });
   const street = streetish(st.q) || townish(q);
@@ -43,7 +38,6 @@ export function pickList(q, pick, tail = '') {
   if (!rows.length) return html`<div class="sp-none"><b>Nothing found for “${q}”</b><span class="sub">Try a street, a town, or an address like “1400 N 500 E, Logan”.</span></div>`.s;
   return html`${rows}${spots.more || stops.length > 8 ? html`<div class="sp-more">There are more. Add a word, a town say, to narrow it.</div>` : ''}`.s;
 }
-/** `later`: the rows without their next buses, for the keystroke's own frame; fillLater puts them in just after. */
 /** The rider's saved places whose name a query starts ('ho', Home); all of them without one. */
 const placesNamed = q => { const words = q.toLowerCase().split(/\s+/).filter(Boolean); return myPlaces().filter(p => words.every(w => p.name.toLowerCase().split(/\s+/).some(x => x.startsWith(w)))); };
 /** The rider's saved places as rows: directions there. With a query, those it names, first in the results; without, all
@@ -58,6 +52,7 @@ export function placeRows(q = '') {
     <div class="list">${list.map(p => html`<div class="placeitem" data-id="${p.id}"><a class="row placerow" href="#/go/${spotKey(p.lat, p.lon, p.name)}">${mid(p)}${icon('fwd', 18)}</a>
       <div class="placeedit"><button type="button" class="row placerow" data-place-rename="${JSON.stringify({ lat: p.lat, lon: p.lon, label: p.label })}" aria-label="Rename ${p.name}">${mid(p)}<span class="note">Rename</span></button><button type="button" class="btn btn-ghost btn-icon" data-place-forget="${p.id}" aria-label="Remove ${p.name}">${icon('close', 20)}</button></div></div>`)}</div></div>`.s;
 }
+/** `later`: the rows without their next buses, for the keystroke's own frame; fillLater puts them in just after. */
 export function results(q, clockNow, later = false) {
   return html.raw(placeRows(q) + resultsOf(q, clockNow, later));
 }
@@ -69,7 +64,7 @@ function resultsOf(q, clockNow, later) {
   const places = addr ? geocode(addr, 4) : [];
   const addrHtml = places.map(pl => html`
     <div class="section between"><span>${pl.label} · ${pl.town}${townState(pl.town)}${pl.near ? html.raw(`<span class="note"> · near ${esc(pl.near)}</span>`) : ''}</span><a class="note" href="#/map/at/${pl.lat.toFixed(5)},${pl.lon.toFixed(5)}/${encodeURIComponent(pl.label + ', ' + pl.town)}">Show on map</a></div>
-    ${wayTo(pl.lat, pl.lon, pl.label + ', ' + pl.town)}
+    ${wayTo(spotKey(pl.lat, pl.lon, pl.label + ', ' + pl.town))}
     <div class="list">${pl.stops.length ? pl.stops.map(({ i, d }) => stopRow(i, nx(i), clockNow, { dist: metres(d) + ' away', later })) : html`<div class="empty"><p>No stops near there.</p></div>`}</div>`).join('');
   const found = searchPlaces(q), spots = found.list;
   const spotHtml = spots.map(p => placeBlock(p, clockNow, later)).join('')
@@ -217,8 +212,7 @@ function nthRows(q, clockNow) {
 
 /** The Transit Center as one row in a search, for its bays' one address: the Transit Center tab, every route. */
 function hubRow() {
-  const bay0 = D.hub.bays[0] ? stop(D.hub.bays[0].stop).id : '';
-  return html`<a class="stoprow" href="#/hub" data-bay="${bay0}"><div class="mid"><span class="name">${D.hub.name}</span><span class="dist">${D.hub.address} · every route</span>${badges(D.routes.map((_, ri) => ri).filter(ri => D.hub.bays.some(b => b.routes.includes(ri))), 24)}</div><div class="end"><span class="muted">${icon('fwd', 20)}</span></div></a>`;
+  return html`<a class="stoprow" href="#/hub"><div class="mid"><span class="name">${D.hub.name}</span><span class="dist">${D.hub.address} · every route</span>${badges(D.routes.map((_, ri) => ri).filter(ri => D.hub.bays.some(b => b.routes.includes(ri))), 24)}</div><div class="end"><span class="muted">${icon('fwd', 20)}</span></div></a>${wayTo(stop(D.hub.bays[0].stop).id)}`;
 }
 
 const CATS = { schools: 'School', medical: 'Medical', grocery: 'Grocery', entertainment: 'Entertainment', shopping: 'Shopping', community: 'Community services' };
@@ -236,14 +230,14 @@ function placeBlock(p, clockNow, later = false) {
   const pool = p.pickup ? html`<div class="notice">${icon('info', 16)}<span>A <b>POOL</b> pickup point: Connect's on-demand ride, zero fare, booked in their app or by phone. <a href="${POOL}" target="_blank" rel="noopener">How POOL works</a></span></div>`
     : p.pool ? html`<div class="notice">${icon('info', 16)}<span>${close.length ? 'Also served by' : 'Served by'} POOL, Connect's on-demand ride: zero fare, booked in their app. <a href="${POOL}" target="_blank" rel="noopener">How POOL works</a></span></div>` : '';
   const what = [p.osm ? p.word : CATS[p.cat], p.osm ? p.area : ''].filter(Boolean).join(' · ');
-  const head = html`<div class="section between"><span>${p.name}${what ? html`<span class="note"> · ${what}</span>` : ''}</span><a class="note" href="#/map/at/${p.lat.toFixed(5)},${p.lon.toFixed(5)}/${encodeURIComponent(p.name)}">Show on map</a></div>${wayTo(p.lat, p.lon, p.name)}`;
+  const head = html`<div class="section between"><span>${p.name}${what ? html`<span class="note"> · ${what}</span>` : ''}</span><a class="note" href="#/map/at/${p.lat.toFixed(5)},${p.lon.toFixed(5)}/${encodeURIComponent(p.name)}">Show on map</a></div>${p.pickup ? '' : wayTo(spotKey(p.lat, p.lon, p.name))}`;
   return html`${head}
     ${pool}<div class="list">${hub}${shown.map(x => x.u ? stopRowU(x.i, { dist: 'Aggie Shuttle · ' + metres(x.d) + ' away', bare: later }) : stopRow(x.i, later ? null : nextAt(x.i, 1, clockNow)[0], clockNow, { dist: metres(x.d) + ' away', later }))}</div>`.s;
 }
 
 /** The way to a place or an address found, first under its name: 'Where to?' typed, and the stops beside the place were
  *  all it said, the buses there and not how to get to them (six of seven testers, 2026-12-30). */
-const wayTo = (lat, lon, label) => html`<a class="row wayto" href="#/go/${spotKey(lat, lon, label)}">${icon('route', 20)}<div class="mid"><span class="name">Directions</span></div>${icon('fwd', 18)}</a>`;
+const wayTo = key => html`<a class="row wayto" href="#/go/${key}">${icon('route', 20)}<div class="mid"><span class="name">Directions</span></div>${icon('fwd', 18)}</a>`;
 /** The results on the map: a stop or a shuttle stop its page (the map with its sheet), a shuttle loop its own, a place or an address its spot
  *  with the stops nearest it (the whole heading, not just its note). Routes and the Transit Center already go there. */
 export function forMap(el) {
