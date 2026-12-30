@@ -210,7 +210,7 @@ test('a stop the feed has in the wrong place: moved and ringed, where the feed h
   await said.click();
   await expect(said).toContainText('Hide');
   for (const l of ['pin-feed', 'pin-tie', 'pin-label']) await expect.poll(() => drawn(l)).toBe(true);
-  await ticks(page, 1);   // still up when the page is drawn again
+  await nextTick(page);   // still up when the page is drawn again
   await expect(said).toContainText('Hide');
   await said.click();
   await expect.poll(() => drawn('pin-feed')).toBe(false);
