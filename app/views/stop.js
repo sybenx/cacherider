@@ -43,9 +43,12 @@ export function render({ id, full, run, on }, clockNow) {
   // The feed has the stop in the wrong place (tools/pins.py): moved to where it should be, and where Connect has it said
   // (the map rings it, map.js pinsGeo); or, the right place not known, left there and said to be doubtful. The user:
   // 'that way i can see that gtfs is wrong, riders aren't lied to, and we're also being useful'.
-  if (s.pin) parts.push(html`<div class="callout pinoff">${icon('info', 20)}<div>${'lat' in s.pin
-    ? html`<b>This stop may be in the wrong place.</b> ${D.agency.brand} shows it ${m2(distance(s.lat, s.lon, s.pin.lat, s.pin.lon))} ${compassWord(bearing(s.lat, s.lon, s.pin.lat, s.pin.lon))}.`
-    : html`<b>This stop is probably not where the map shows it.</b> Look for the bus stop sign.`}</div></div>`);
+  if (s.pin) {
+    const near = (s.pin.between || []).map(id => D.stops[D.stopById[id]]).filter(Boolean);
+    parts.push(html`<div class="callout pinoff">${icon('info', 20)}<div>${'lat' in s.pin
+      ? html`${D.agency.brand} puts this stop ${m2(distance(s.lat, s.lon, s.pin.lat, s.pin.lon))} ${compassWord(bearing(s.lat, s.lon, s.pin.lat, s.pin.lon))}, but that looks like a mistake.`
+      : html`<b>This stop is probably not where the map shows it.</b>${near.length === 2 ? html` It should be between <a href="#/stop/${near[0].id}">${near[0].name}</a> and <a href="#/stop/${near[1].id}">${near[1].name}</a>.` : ''}`}</div></div>`);
+  }
   // What a timed stop means, and the compass (which way and how far, turning with the phone, whenever there's a fix):
   // after the times, not ahead of them.
   const g = app.geo, tp = tpLine(si), dial = g ? html.raw(pointerDial(s.lat, s.lon, g, s.name).replace('class="dial"', 'class="dial small"')) : '';

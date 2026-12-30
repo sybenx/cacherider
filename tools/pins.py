@@ -19,8 +19,8 @@ Where it should be, the first of these that lies on the line with the jog taken 
   - where the last timetable we published had it, if that's somewhere else than the feed has it now.
 Neither: the stop and its line stay as the feed has them, and the app says only that the place may be wrong.
 
-stops.txt gains three columns, which tools/reduce.py puts on the stop ('pin'): pin_wrong (1), and pin_lat and pin_lon,
-the feed's own place, where the stop was moved. Prints each stop found, one a line; none, exit 3 and nothing written.
+stops.txt gains columns which tools/reduce.py puts on the stop ('pin'): pin_wrong (1); pin_lat and pin_lon, the feed's
+own place, where the stop was moved; pin_after and pin_before, the stops it comes between, where it wasn't. Prints each stop found, one a line; none, exit 3 and nothing written.
 Once the feed is right again there's nothing to find, and the stop is the feed's.
 """
 import csv, io, json, math, os, re, subprocess, sys, zipfile
@@ -144,6 +144,7 @@ def fix(tables, osm=osm_stops, last=last_places):
             s['pin_lat'], s['pin_lon'] = s['stop_lat'], s['stop_lon']
             s['stop_lat'], s['stop_lon'] = str(spot[0]), str(spot[1])
             for sid, js in mine.items(): drop.setdefault(sid, set()).update(js)
+        else: _, s['pin_after'], s['pin_before'] = min(f['between'])
         out[stop] = (s['stop_name'], by)
     if drop:
         gone = {id(pts[sid][i]) for sid, js in drop.items() for i in js}
@@ -165,7 +166,7 @@ def main(src, dst):
         w = csv.DictWriter(buf, cols, extrasaction='ignore', restval='', lineterminator='\r\n')
         w.writeheader(); w.writerows(rows)
         return buf.getvalue()
-    new = {'stops.txt': write(tables['stops'], got['stops'][1] + ['pin_wrong', 'pin_lat', 'pin_lon']), 'shapes.txt': write(tables['shapes'], got['shapes'][1])}
+    new = {'stops.txt': write(tables['stops'], got['stops'][1] + ['pin_wrong', 'pin_lat', 'pin_lon', 'pin_after', 'pin_before']), 'shapes.txt': write(tables['shapes'], got['shapes'][1])}
     with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as o:
         for name in z.namelist(): o.writestr(name, new.get(name) or z.read(name))
     for name, by in out.values():

@@ -195,7 +195,7 @@ test('a stop the feed has in the wrong place: moved, where the feed has it ringe
   let ids = null;
   await page.route('**/data/cvtd.json', async r => {
     const res = await r.fetch(), j = await res.json(), two = j.stops.filter(s => !s.hub && s.routes.length && !s.pin).slice(0, 2);
-    two[0].pin = { lat: two[0].lat, lon: two[0].lon - 0.0048 }; two[1].pin = {};
+    two[0].pin = { lat: two[0].lat, lon: two[0].lon - 0.0048 }; two[1].pin = { between: [two[0].id, j.stops[j.stops.length - 1].id] };
     ids = two.map(s => s.id);
     await r.fulfill({ response: res, json: j });
   });
@@ -203,10 +203,10 @@ test('a stop the feed has in the wrong place: moved, where the feed has it ringe
   await go(page, '#/stop/' + ids[0]);
   await mapReady(page);
   const said = page.locator('.callout.pinoff').filter({ visible: true }).first();
-  await expect(said).toContainText(/shows it 0\.2 mi west\.$/);
+  await expect(said).toContainText(/puts this stop 0\.2 mi west, but/);
   await page.waitForFunction(id => window.__map.queryRenderedFeatures({ layers: ['pin-ring'] }).some(f => f.properties.id === id) && window.__map.queryRenderedFeatures({ layers: ['pin-label'] }).length > 0, ids[0], { polling: 500 });
   await go(page, '#/stop/' + ids[1]);
-  await expect(said).toContainText('Look for the bus stop sign');
+  await expect(said).toContainText(/should be between .+ and .+\./);
   // and only those: a stop in its place says nothing
   await go(page, '#/stop/' + await page.evaluate(async () => (await import('/app/data.js')).D.stops.find(s => !s.hub && !s.pin).id));
   await expect(page.locator('.callout.pinoff').filter({ visible: true })).toHaveCount(0);

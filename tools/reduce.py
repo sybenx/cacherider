@@ -125,8 +125,8 @@ for s in raw_stops:
                   'lat': round(la, 5), 'lon': round(lo, 5), 'routes': [], 'hub': dist(la, lo) <= hub['radius'] and (bay or True),
                   'by': landmark(s.get('stop_desc', ''), name, town)})
     # The feed has it in the wrong place (tools/pins.py): the feed's own place where the stop was moved off it, or
-    # empty where the right one isn't known and it was left there.
-    if s.get('pin_wrong'): stops[-1]['pin'] = {'lat': round(float(s['pin_lat']), 5), 'lon': round(float(s['pin_lon']), 5)} if s.get('pin_lat') else {}
+    # the stops it comes between where the right one isn't known and it was left there.
+    if s.get('pin_wrong'): stops[-1]['pin'] = {'lat': round(float(s['pin_lat']), 5), 'lon': round(float(s['pin_lon']), 5)} if s.get('pin_lat') else {'between': [s['pin_after'], s['pin_before']]}
 
 # ---- departures: one row per (stop, service): [minute, route index, headsign index, direction, trip index]
 # The trip index names the trip in the realtime feed, whose ids match the static ones without any -N suffix.
