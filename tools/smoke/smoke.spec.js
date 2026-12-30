@@ -4233,7 +4233,9 @@ test('directions from a search: the place, Directions, where from typed right th
   // Seven walks of getting directions, 2026-12-30: 'Where to?' typed gave the stops beside the place and no way there,
   // and 'Stop, place or address' was a link that lost the first letters.
   await open(page);
-  await page.locator('#search input').fill('Maceys');
+  await page.locator('#search input').fill("Macey's");
+  // The shop before the stops named for it: its 's was read as south, a street, and three stops came first.
+  await expect(page.locator('a.wayto, a.stoprow').filter({ visible: true }).first()).toHaveClass(/wayto/);
   await page.locator('a.wayto').first().click();
   await expect(page.locator('.pickhead h2')).toHaveText('Where from?');
   const box = page.locator('.sp-find input').filter({ visible: true });

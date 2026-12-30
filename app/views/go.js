@@ -195,6 +195,8 @@ function shuttleNote(o, d, c, sh, plans = []) {
     : html`<a class="sa-row" href="#/usu/${U.stops[x.a].id}">${chip(x.ri, 24)}<div class="col"><b>The ${U.name} also goes there</b>
     <span class="sub">${U.routes[x.ri].name}: ${how(x)}. ${hrs(x.ri)}. Its times show here while its buses are out.</span></div>${icon('fwd', 18)}</a>`)}</div>`;
 }
+/** 'Get off at Macey\'s', and 'Get off across from the hospital', a stop named for what it's across from. */
+const getOff = w => /^across from /i.test(w) ? 'Get off a' + w.slice(1) : 'Get off at ' + w;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const tooLate = c => html`<div class="callout">${icon('info', 20)}<div><b>No bus gets there by ${clockText(c.min)}</b><div class="sub">The first way there:</div></div></div>`;
 /** Leaving at a time picked, and no way there after it that day: said of the day asked about ('Thursday 31 Dec · nothing
@@ -284,7 +286,7 @@ function sheet(J, head, clockNow, fixed = false, also = '') {
   const rows = groups.size ? html`<div class="jrows" role="list">${[...groups.values()].map(g => planRow(g[0][0], J.hrefs[g[0][1]], g.slice(1), clockNow, fixed))}</div>` : '';
   return html`<div class="gohead">${head}${day}${also}${summary(P, J, clockNow, fixed)}${walkAll(J, P, clockNow)}</div>
     <div class="journeysheet legs">${timeline(P, J)}${later}${sortRow}${rows}</div>
-    ${P.legs.some(l => l.kind === 'walk' && l.mins >= 1) ? html`<div class="fine">Walking times are rough.${steepBy(footEnds(J)) ? ' Red on the map is steep ground.' : ''}</div>` : ''}`.s;
+    ${P.legs.some(l => l.kind === 'walk' && l.mins >= 1) ? html`<div class="fine">Walking times are rough.${steepBy(footEnds(J)) ? ' Red shading on the map is steep ground.' : ''}</div>` : ''}`.s;
 }
 /** A way's shape, for grouping: its rides, each by route and where it's boarded. The same shape at another time is the
  *  same way, later. */
@@ -592,7 +594,7 @@ function timeline(p, J) {
       <span class="sub">${l.t.every ? `A bus at least every ${l.t.every} min · then ${Math.max(1, l.off - l.on - l.t.every)} min, ${l.n} ${l.n === 1 ? 'stop' : 'stops'}` : `Ride ${l.n} ${l.n === 1 ? 'stop' : 'stops'} · ${Math.max(1, l.off - l.on)} min`}</span>`, 'ride' + (within(l.on, l.off) ? ' now' : ''), colour(l)));
     // Getting off: the last walk, where there is one, said here; before a change, the change's own frame follows.
     const lastWalk = next && next.kind === 'walk' && !(p.legs[k + 2] && p.legs[k + 2].kind === 'ride') ? next : null;
-    out.push(tl(l.t.every ? null : l.off, next ? 'ring' : 'end', html`<span class="name">${next ? 'Get off at ' : ''}${stopWords(l.to)}</span>${addrLine(l.to)}${lastWalk ? html`<span class="sub">${icon('walk', 14)} Walk ${walked(lastWalk.d)} · about ${lastWalk.mins} min</span>` : ''}`,
+    out.push(tl(l.t.every ? null : l.off, next ? 'ring' : 'end', html`<span class="name">${next ? getOff(stopWords(l.to)) : stopWords(l.to)}</span>${addrLine(l.to)}${lastWalk ? html`<span class="sub">${icon('walk', 14)} Walk ${walked(lastWalk.d)} · about ${lastWalk.mins} min</span>` : ''}`,
       (next ? 'off' : 'end') + (lastWalk && within(l.off, p.arrive) ? ' now' : ''), next && next.kind === 'walk' && p.legs[k + 2] ? colour(p.legs[k + 2]) : next && next.kind === 'ride' ? colour(next) : ''));
   });
   // The end: where you're going, at the arrival, after the last walk.

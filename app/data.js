@@ -226,7 +226,7 @@ function placeWords(p) {
 let townSet = null;
 /** A town's name alone ('Smithfield', 'hyde park'): the search puts the town's stops first, as it does a street's. */
 export const townish = q => { townSet = townSet || new Set(D.stops.map(s => norm(s.town))); return townSet.has(norm(q)); };
-export const streetish = q => /\d/.test(q) || /\b(main|center|st|street|ave|avenue|rd|road|dr|drive|blvd|hwy|highway|north|south|east|west|n|s|e|w)\b/i.test(q);
+export const streetish = q => /\d/.test(q) || /\b(main|center|st|street|ave|avenue|rd|road|dr|drive|blvd|hwy|highway|north|south|east|west|n|s|e|w)\b/i.test(q.replace(/['’]s\b/gi, ''));   // the s of 'Macey's' isn't south
 export function searchPlaces(q, limit = 8, within = null) {
   const words = wordsOf(q.replace(/\bbook\s+(store|shop)\b/gi, 'book$1'));   // 'book store', as 'bookstore': a shop of books
   if (!words.length) return { list: [], more: 0 };

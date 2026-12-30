@@ -445,7 +445,6 @@ function searchPage(q, clockNow, app) {
   if (app && app.geo) parts.push(nearestSection(app.geo, clockNow));
   const rec = recent();
   if (rec.length) parts.push(html`<div class="section">${icon('history', 16)}Recent on this device</div><div class="list">${rec.map(id => stopRow(D.stopById[id], nextAt(D.stopById[id], 1, clockNow)[0], clockNow))}</div>`);
-  parts.push(html`<div class="fine">Unofficial. Made by a rider, not by ${D.agency.brand}. <a href="#/about">Settings &amp; about</a></div>`);
   return { html: parts.join(''), mount, title: 'Search' };
 }
 
