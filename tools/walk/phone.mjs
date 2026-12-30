@@ -20,7 +20,7 @@ const [dir, url, lat, lon] = args;
 fs.mkdirSync(dir, { recursive: true });
 const LOG = path.join(dir, 'steps.log');
 const log = m => fs.appendFileSync(LOG, `${(Date.now() / 1000).toFixed(2)} ${m}\n`);
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal'] });
 const geo = lat && lat !== 'off' ? { latitude: +lat, longitude: +lon, accuracy: 15 } : undefined;
 const ctx = await browser.newContext({
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,

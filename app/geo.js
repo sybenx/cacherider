@@ -62,10 +62,15 @@ export function geocode(addr, maxStops = 4) {
     const stops = nearestTo(lat, lon, maxStops);
     out.push({ lat, lon, town: g.name, near: nearHint, grid: g.name, label: addr.label, stops });
   }
-  // Dedupe spots that two grids agree on, nearest stops first.
+  // The town named, on its own grid: that's the address asked for ('220 South 100 East, Hyrum'). The county's grid has the
+  // same numbers in Logan, which came first, its stops being nearer; kept only where that spot is by the town named.
+  const own = want && out.find(o => norm(o.town) === want);
+  const by = o => G.places.filter(p => p.pop >= 1500).map(p => ({ p, d: distance(o.lat, o.lon, p.lat, p.lon) })).sort((a, b) => a.d - b.d)[0];
+  const asked = own ? [own, ...out.filter(o => o !== own && norm(by(o)?.p.name || '') === want)] : out;
+  // Dedupe spots that two grids agree on, nearest stops first (the town's own before any).
   const seen = [];
-  return out.filter(o => { if (seen.some(s => distance(s.lat, s.lon, o.lat, o.lon) < 300)) return false; seen.push(o); return true; })
-            .sort((a, b) => (a.stops[0] ? a.stops[0].d : 1e9) - (b.stops[0] ? b.stops[0].d : 1e9));
+  return asked.filter(o => { if (seen.some(s => distance(s.lat, s.lon, o.lat, o.lon) < 300)) return false; seen.push(o); return true; })
+            .sort((a, b) => (b === own) - (a === own) || (a.stops[0] ? a.stops[0].d : 1e9) - (b.stops[0] ? b.stops[0].d : 1e9));
 }
 
 /** Roughly where a spot is, as the valley says it: 'about 1400 North 500 East, Logan'. A town's own grid before the
