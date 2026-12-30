@@ -190,7 +190,7 @@ test('home: a detour at one of your stops, at the top', PHONE, async ({ page }) 
   await expect(page).toHaveURL(new RegExp('#/stop/' + id));
 });
 
-test('a stop the feed has in the wrong place: moved, where the feed has it ringed and said; or its place doubted', PHONE, async ({ page }) => {
+test('a stop the feed has in the wrong place: moved and ringed, where the feed has it shown by a tap; or its place doubted', PHONE, async ({ page }) => {
   // Two stops made wrong (tools/pins.py), whatever the day's feed: one put right, one whose right place isn't known.
   let ids = null;
   await page.route('**/data/cvtd.json', async r => {
@@ -204,7 +204,17 @@ test('a stop the feed has in the wrong place: moved, where the feed has it ringe
   await mapReady(page);
   const said = page.locator('.callout.pinoff').filter({ visible: true }).first();
   await expect(said).toContainText(/puts this stop 0\.2 mi west, but/);
-  await page.waitForFunction(id => ['stop', 'feed'].every(at => window.__map.queryRenderedFeatures({ layers: ['pin-' + at] }).some(f => f.properties.id === id)) && window.__map.queryRenderedFeatures({ layers: ['pin-label'] }).length > 0, ids[0], { polling: 500 });
+  const drawn = l => page.evaluate(([l, id]) => window.__map.queryRenderedFeatures({ layers: [l] }).some(f => f.properties.id === id), [l, ids[0]]);
+  await expect.poll(() => drawn('pin-stop')).toBe(true);
+  expect(await drawn('pin-feed')).toBe(false);
+  await said.click();
+  await expect(said).toContainText('Hide');
+  for (const l of ['pin-feed', 'pin-tie', 'pin-label']) await expect.poll(() => drawn(l)).toBe(true);
+  await ticks(page, 1);   // still up when the page is drawn again
+  await expect(said).toContainText('Hide');
+  await said.click();
+  await expect.poll(() => drawn('pin-feed')).toBe(false);
+  await said.click();   // up again, and put away by another stop
   await go(page, '#/stop/' + ids[1]);
   await expect(said).toContainText(/should be (near .+, )?between .+ and .+\./);
   await page.waitForFunction(id => window.__map.queryRenderedFeatures({ layers: ['pin-stop'] }).some(f => f.properties.id === id), ids[1], { polling: 500 });

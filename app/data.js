@@ -1138,6 +1138,8 @@ export function bearing(lat1, lon1, lat2, lon2) {
   const dy = lat2 - lat1, dx = (lon2 - lon1) * Math.cos(lat1 * Math.PI / 180);
   return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
 }
+/** The stop whose place in the feed is up on the map, asked for by a tap on its alert (stop.js, map.js pinsGeo), by id. */
+export const PIN = { shown: '' };
 /** The way in a word, for a sentence: 'west', 'northeast'. */
 export const compassWord = deg => ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(deg / 45) % 8];
 export const compass8 = deg => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];

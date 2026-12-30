@@ -1,6 +1,6 @@
 // The stop page, by time: what's next, then the rest of the day. Its states:
 // after the last bus, no service today, and a stop nothing calls at today.
-import { D, stopNo, stopIndex, stop, nextAt, timed, keptOn, today, newTimetable, timesChange, nextServiceDay, remember, isSaved, toggleSaved, stopAlerts, closedRoutes, dayAlert, quietWords, offDayWords, dayShape, alertsUntil, poolAt, POOL, A, distance, bearing, compassWord } from '../data.js';
+import { D, stopNo, stopIndex, stop, nextAt, timed, keptOn, today, newTimetable, timesChange, nextServiceDay, remember, isSaved, toggleSaved, stopAlerts, closedRoutes, dayAlert, quietWords, offDayWords, dayShape, alertsUntil, poolAt, POOL, A, distance, bearing, compassWord, PIN } from '../data.js';
 import { relative, fmtDay, dayName, clockText, clockShort, dayFrom, isGone, minsTo } from '../time.js';
 import { about, routeNames, routeName, html, icon, corners, depRow, cancelledRow, routeLinks, headsign, lively, lastLine, sidesRow, travel, quarter, replaceTo, oneEach, keptDay, daysOffNote } from '../ui.js';
 import { cancelledAt } from '../rt.js';
@@ -40,14 +40,15 @@ export function render({ id, full, run, on }, clockNow) {
   // the card opened with the bus under the tabs. With no bus to come, after the words that say so.
   const goBtns = html`<div class="gobtns"><a class="btn btn-secondary" href="#/go/${s.id}">${icon('route', 16)}Directions</a></div>`;
   parts.push(html`<div class="head"><h1>${s.name}</h1><span class="where">${where}</span>${routeLinks(si)}${s.twin ? sidesRow(si) : ''}</div>`);
-  // The feed has the stop in the wrong place (tools/pins.py): moved to where it should be, and where Connect has it said
-  // (the map marks both, map.js pinsGeo); or, the right place not known, left there and said to be doubtful. The user:
-  // 'that way i can see that gtfs is wrong, riders aren't lied to, and we're also being useful'.
-  if (s.pin) {
+  // The feed has the stop in the wrong place (tools/pins.py): moved to where it should be, yellow, a tap on it showing
+  // where Connect has it (the user: 'we don't show the other one unless you click on the alert'); or, the right place not
+  // known, left there, orange. The map's circle round the stop is the same colour (map.js pinsGeo).
+  if (s.pin && 'lat' in s.pin) {
+    const on = PIN.shown === s.id;
+    parts.push(html`<button type="button" class="callout pinoff" id="pinoff" data-id="${s.id}" aria-pressed="${on ? 'true' : 'false'}">${icon('info', 20)}<span>${D.agency.brand} puts this stop ${m2(distance(s.lat, s.lon, s.pin.lat, s.pin.lon))} ${compassWord(bearing(s.lat, s.lon, s.pin.lat, s.pin.lon))}, but that looks like a mistake. <u>${on ? 'Hide' : 'Show on map'}</u></span></button>`);
+  } else if (s.pin) {
     const near = (s.pin.between || []).map(id => D.stops[D.stopById[id]]).filter(Boolean);
-    parts.push(html`<div class="callout pinoff">${icon('info', 20)}<div>${'lat' in s.pin
-      ? html`${D.agency.brand} puts this stop ${m2(distance(s.lat, s.lon, s.pin.lat, s.pin.lon))} ${compassWord(bearing(s.lat, s.lon, s.pin.lat, s.pin.lon))}, but that looks like a mistake.`
-      : html`<b>This stop is probably not where the map shows it.</b>${near.length === 2 ? html` It should be ${s.by ? `near ${s.by}, ` : ''}between <a href="#/stop/${near[0].id}">${near[0].name}</a> and <a href="#/stop/${near[1].id}">${near[1].name}</a>.` : ''}`}</div></div>`);
+    parts.push(html`<div class="callout pinoff unsure">${icon('info', 20)}<div><b>This stop is probably not where the map shows it.</b>${near.length === 2 ? html` It should be ${s.by ? `near ${s.by}, ` : ''}between <a href="#/stop/${near[0].id}">${near[0].name}</a> and <a href="#/stop/${near[1].id}">${near[1].name}</a>.` : ''}</div></div>`);
   }
   // What a timed stop means, and the compass (which way and how far, turning with the phone, whenever there's a fix):
   // after the times, not ahead of them.
@@ -236,6 +237,14 @@ function mount(el) {
       close: () => { if (pushedRun) { pushedRun = false; history.back(); } else replaceTo(`#/stop/${page.dataset.stop}`); },
     });
   }
+  const off = el.querySelector('#pinoff');
+  if (off) off.onclick = () => {
+    const on = PIN.shown !== off.dataset.id;
+    PIN.shown = on ? off.dataset.id : '';
+    off.setAttribute('aria-pressed', on ? 'true' : 'false');
+    off.querySelector('u').textContent = on ? 'Hide' : 'Show on map';
+    window.dispatchEvent(new Event('pinshown'));   // the map's to draw (map.js)
+  };
   const b = el.querySelector('#save');
   if (!b) return;
   b.onclick = () => {

@@ -2,7 +2,7 @@
 // route lines, and a card for the stop you tap. Loaded only when first shown.
 import * as maplibregl from '../../vendor/maplibre-gl.mjs';
 import { layers, namedFlavor } from '../../vendor/basemaps.mjs';
-import { D, swapsOn, staysOn, BASE, nearest, stop, offSeason, route, nextAt, timed, POOL, poolSpan, poolHours, servicesOn, nextServiceDay, holidayOn, offDayWords, nextPulse, distance, stopAlerts, closedRoutes, activeAlerts, alertRoutes, timesOn, tripStops, tripEnd, nextTrip, tripRoute, onRequest, A, P as PLACES, O as OSM_PLACES, routeAlerts, routeOrder, runEnd, prevTrip, lastTripOn, runOf, dirName, family, familyKey, familyNow, isHalf, corridor, corridorKey, kinOf, roadOf, dayPart, nextRunOf, pref, opOf, carriesOn, agencyRuns, keptOn } from '../data.js';
+import { D, swapsOn, staysOn, BASE, nearest, stop, PIN, offSeason, route, nextAt, timed, POOL, poolSpan, poolHours, servicesOn, nextServiceDay, holidayOn, offDayWords, nextPulse, distance, stopAlerts, closedRoutes, activeAlerts, alertRoutes, timesOn, tripStops, tripEnd, nextTrip, tripRoute, onRequest, A, P as PLACES, O as OSM_PLACES, routeAlerts, routeOrder, runEnd, prevTrip, lastTripOn, runOf, dirName, family, familyKey, familyNow, isHalf, corridor, corridorKey, kinOf, roadOf, dayPart, nextRunOf, pref, opOf, carriesOn, agencyRuns, keptOn } from '../data.js';
 import { now, relative, fmtDay, dayName, clock, clockText, clockShort, metres, dayFrom, isGone, isDue, minsTo } from '../time.js';
 import { about as aboutMark, busName, daysOffNote, routeName, html, icon, timedMark, badge, badges, time, sched, corners, stopRow, isLoop, when, loopArrival, liveMark, headsign, lively, fillLater, routeBadgeLink, heard, heardName, closeTo, replaceTo, openTo, routeHref, travel, keptDay } from '../ui.js';
 import { nearMe, morph } from '../main.js';
@@ -127,8 +127,8 @@ function showSnowRoofs() {
   for (const id of ['snow_roofs', 'snow_roof_edges']) if (map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== snowVis()) map.setLayoutProperty(id, 'visibility', snowVis());
 }
 window.addEventListener('snowchange', showSnowRoofs);
-const PIN_INK = '#ffc91f', PIN_EDGE = '#4d3a00';   // a doubtful place's mark: the page's warning yellow, brighter
-const PIN_RING = { 'icon-image': 'pin-ring', 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 14, 0.9, 17, 1, 19, 1.15], 'icon-allow-overlap': true, 'icon-ignore-placement': true };
+const PIN_INK = '#ffc91f', PIN_LEFT = '#ff7a1a', PIN_EDGE = '#4d3a00';   // the marks of a stop moved, and of one in doubt and not moved
+const PIN_RING = { 'icon-image': ['case', ['==', ['get', 'left'], true], 'pin-ring-left', 'pin-ring'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 14, 0.9, 17, 1, 19, 1.15], 'icon-allow-overlap': true, 'icon-ignore-placement': true };
 function style(sat = true) {
   const flavor = dark() ? 'dark' : 'light';
   flavorName = flavor;
@@ -232,12 +232,12 @@ function style(sat = true) {
       { id: 'usu-stops', type: 'symbol', source: 'ustops', minzoom: 12.5, layout: { 'icon-image': townIcon(['get', 'far'], ['get', 'icon']), 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.45, 15, 0.7, 17, 1], 'icon-allow-overlap': true }, paint: {} },
       { id: 'usu-labels', type: 'symbol', source: 'ustops', minzoom: 15.5, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': flavor === 'dark' ? '#eef0f2' : '#1d1f20', 'text-halo-color': flavor === 'dark' ? '#101214' : '#f2f2f3', 'text-halo-width': 1.2 } },
       // Stops from the streets in (z14); further out only the lit route's, in the layer after, so a stop is there because it was asked for.
-      // A stop the feed has in the wrong place (tools/pins.py): a yellow dotted circle round it wherever stops are drawn,
-      // and where it was moved, one where the feed has it and yellow dots between. It was one faint grey ring at the
-      // feed's place, and the user: 'it should be visible on the map', in yellow. Edged dark, or lost on the light map.
-      { id: 'pin-tie-edge', type: 'line', source: 'pins', minzoom: 13.5, filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round' }, paint: { 'line-color': PIN_EDGE, 'line-width': 6, 'line-dasharray': [0, 10 / 6] } },
-      { id: 'pin-tie', type: 'line', source: 'pins', minzoom: 13.5, filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round' }, paint: { 'line-color': PIN_INK, 'line-width': 4, 'line-dasharray': [0, 10 / 4] } },
-      { id: 'pin-feed', type: 'symbol', source: 'pins', minzoom: 13.5, filter: ['==', ['get', 'at'], 'feed'], layout: PIN_RING },
+      // A stop the feed has in the wrong place (tools/pins.py): a dotted circle round it wherever stops are drawn, yellow
+      // where it was moved, orange where it's left in the feed's place. Where the feed has a moved one, and yellow dots
+      // between, only once its alert is tapped (applySelection). Edged dark, or lost on the light map.
+      { id: 'pin-tie-edge', type: 'line', source: 'pins', minzoom: 13.5, filter: ['==', ['get', 'id'], ''], layout: { 'line-cap': 'round' }, paint: { 'line-color': PIN_EDGE, 'line-width': 6, 'line-dasharray': [0, 10 / 6] } },
+      { id: 'pin-tie', type: 'line', source: 'pins', minzoom: 13.5, filter: ['==', ['get', 'id'], ''], layout: { 'line-cap': 'round' }, paint: { 'line-color': PIN_INK, 'line-width': 4, 'line-dasharray': [0, 10 / 4] } },
+      { id: 'pin-feed', type: 'symbol', source: 'pins', minzoom: 13.5, filter: ['==', ['get', 'id'], ''], layout: PIN_RING },
       { id: 'pin-stop', type: 'symbol', source: 'pins', minzoom: 12, filter: ['==', ['get', 'at'], 'stop'], layout: PIN_RING },
       // Open stops drawn over closed ones: twins across a street, ten metres apart, are one
       // dot zoomed out, and whichever came last in the list was the one seen, a closed ring hiding an open twin.
@@ -295,21 +295,24 @@ function stopsGeo() {
 function pinsGeo() {
   return { type: 'FeatureCollection', features: D.stops.filter(s => s.pin).flatMap(s => {
     const here = [s.lon, s.lat], f = (type, coordinates, at) => ({ type: 'Feature', properties: { id: s.id, at }, geometry: { type, coordinates } });
-    if (!('lat' in s.pin)) return [f('Point', here, 'stop')];
+    if (!('lat' in s.pin)) return [{ ...f('Point', here, 'stop'), properties: { id: s.id, at: 'stop', left: true } }];
     const feed = [s.pin.lon, s.pin.lat];
-    return [f('Point', here, 'stop'), f('Point', feed, 'feed'), f('LineString', [feed, here], '')];
+    return [f('Point', here, 'stop'), f('Point', feed, 'feed'), f('LineString', [feed, here], 'tie')];
   }) };
 }
 /** Its dotted circle, 40 px across: wide enough to go round a picked stop's dot. */
 function makePinRing(m) {
   if (m.hasImage('pin-ring')) return;
+  for (const [id, ink] of [['pin-ring', PIN_INK], ['pin-ring-left', PIN_LEFT]]) pinRing(m, id, ink);
+}
+function pinRing(m, id, own) {
   const n = 96, cv = document.createElement('canvas'); cv.width = cv.height = n;
   const g = cv.getContext('2d');
-  for (const [ink, r] of [[PIN_EDGE, 6], [PIN_INK, 4]]) for (let i = 0; i < 14; i++) {
+  for (const [ink, r] of [[PIN_EDGE, 6], [own, 4]]) for (let i = 0; i < 14; i++) {
     const a = i * 2 * Math.PI / 14;
     g.fillStyle = ink; g.beginPath(); g.arc(n / 2 + 40 * Math.cos(a), n / 2 + 40 * Math.sin(a), r, 0, 2 * Math.PI); g.fill();
   }
-  m.addImage('pin-ring', { width: n, height: n, data: g.getImageData(0, 0, n, n).data }, { pixelRatio: 2 });
+  m.addImage(id, { width: n, height: n, data: g.getImageData(0, 0, n, n).data }, { pixelRatio: 2 });
 }
 /** A stop's fill and edge: a closed one a ring; its route's colour when a route's in
  *  view; else its first route's, faded at the town's zoom once its last bus has been, as the lines are. */
@@ -1310,6 +1313,7 @@ async function made(app) {
   for (const id of ['stops', 'stops-lit', 'stops-near']) { map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer'); map.on('mouseleave', id, () => map.getCanvas().style.cursor = ''); }
   // The look changed (the toggle, or the phone's while following it): the basemap follows without a reload.
   let bigFlavor = flavorName;   // its own, as the stop page's small map keeps its
+  window.addEventListener('pinshown', () => { applySelection(); if (stopAt) frameStop(stopAt); });   // a stop's alert tapped (stop.js)
   window.addEventListener('themechange', () => { const f = dark() ? 'dark' : 'light'; if (f !== bigFlavor) { bigFlavor = f; ready = false; map.setStyle(style(), { diff: false }); map.once('style.load', () => { ready = true; applyBias(); addUsuImages(); makeCrumbs(map); makeXmarks(map); makePinRing(map); (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => makeArrows(map), { timeout: 2000 }); paperKept = null; labelsHeard = false; searchKey = null; runsKey = null; searchMarks(wantMarks); if (hubOn) { hubOn = false; for (const m of hubMarks.values()) m.marker.remove(); hubMarks.clear(); } loadShapes(); applySelection(); showSat(sat); markNear(nearIds, nearBy); if (spotUp) setSpot(spotShown); /* a spot's disc: the new style's source starts empty, and the pin and card stayed without it */ if (MT.R) { MT.key = null; drawRun(MT); } if (JR) { jrKey = null; window.dispatchEvent(new HashChangeEvent('hashchange')); } }); } });
   wireChrome(app);
   wireGrip(app);
@@ -2463,7 +2467,8 @@ function applySelection() {
   // A search's stops beside the panel, several at once, with the ring a picked stop wears; a stop picked, that one.
   map.setFilter('stop-selected', !selected && searchIds.length ? ['in', ['get', 'id'], ['literal', searchIds]] : ['==', ['get', 'id'], selected || '']);
   map.setFilter('usu-selected', ['==', ['get', 'id'], uHilite]);
-  map.setFilter('pin-label', ['all', ['==', ['get', 'at'], 'feed'], ['==', ['get', 'id'], selected || '']]);
+  if (PIN.shown !== selected) PIN.shown = '';   // another stop picked, or none: put away
+  for (const [id, at] of [['pin-label', 'feed'], ['pin-feed', 'feed'], ['pin-tie', 'tie'], ['pin-tie-edge', 'tie']]) map.setFilter(id, ['all', ['==', ['get', 'at'], at], ['==', ['get', 'id'], PIN.shown]]);
   runRoutes = routesInPlay(); runLoops = loopsInPlay();
   // A loop with its way on drawn isn't drawn solid on top as well: the way is the loop, bright where it starts.
   litLines(map, hiLines, runLoops.length ? [] : hiLoops, runRoutes.length > 0 || runLoops.length > 0);
@@ -4147,10 +4152,10 @@ let stopAt = null;   // the stop last framed over its sheet: framed again when t
 function frameStop(ll, duration = 650) {
   stopAt = ll;
   // A run up by the frame (a time opened): the run's framing is the one, however the two land.
-  // One the feed has in the wrong place (tools/pins.py): in view with it, where the feed has it; or, its right place not
-  // known, the two stops it comes between, as its page says.
+  // One the feed has in the wrong place (tools/pins.py): in view with it, where the feed has it once that's asked for;
+  // or, its right place not known, the two stops it comes between, as its page says.
   const off = D.stops.find(s => s.pin && s.lon === ll[0] && s.lat === ll[1]);
-  const with_ = !off ? [] : 'lat' in off.pin ? [off.pin] : (off.pin.between || []).map(id => D.stops[D.stopById[id]]).filter(Boolean);
+  const with_ = !off ? [] : 'lat' in off.pin ? (PIN.shown === off.id ? [off.pin] : []) : (off.pin.between || []).map(id => D.stops[D.stopById[id]]).filter(Boolean);
   const both = with_.length ? with_.reduce((b, p) => b.extend([p.lon, p.lat]), new maplibregl.LngLatBounds(ll, ll)) : null;
   requestAnimationFrame(() => { if (!MT.R) both ? frame(both, { margin: 76, maxZoom: 16, duration, essential: true }) : frame(ll, { zoom: Math.max(map.getZoom(), 16), duration, essential: true }); });
 }
