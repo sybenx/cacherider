@@ -27,6 +27,20 @@ jobs:
           python-version: '3.12'
       - name: Fetch CVTD GTFS
         run: curl -fsSL -o /tmp/cvtd.zip https://mycvtdbus.org/gtfs
+      # A stop the feed has in the wrong place (Macey's on Route 11, two months from 30 Oct 2026) is put right in the zip
+      # everything after reads, with a warning and a line in the night's commit. None wrong is its exit 3; the tool
+      # broken, the feed goes on as it came and the run ends red.
+      - name: Stops in the wrong place
+        run: |
+          code=0; wrong=$(python3 tools/pins.py /tmp/cvtd.zip /tmp/cvtd-pins.zip) || code=$?
+          if [ "$code" = 0 ]; then
+            mv /tmp/cvtd-pins.zip /tmp/cvtd.zip
+            note="CVTD's feed has a stop in the wrong place: $(echo "$wrong" | paste -sd , - | sed 's/,/, /g')."
+            echo "::warning::$note"; echo "DATA_NOTE=$note" >> "$GITHUB_ENV"
+          elif [ "$code" != 3 ]; then
+            echo "::error::tools/pins.py failed (exit $code); the feed's own places stand"
+            echo "BROKE=${BROKE:+$BROKE }tools/pins.py" >> "$GITHUB_ENV"
+          fi
       - name: Reduce
         run: |
           pip install -q mapbox-vector-tile==2.2.0
@@ -50,7 +64,7 @@ jobs:
           emptied && exit 0
           if kept=$(python3 tools/keeproute.py /tmp/cvtd.zip /tmp/cvtd-kept.zip) && python3 tools/reduce.py /tmp/cvtd-kept.zip --hints tools/hints.json --out data && emptied; then
             note="CVTD's feed lists $(echo "$kept" | paste -sd , - | sed 's/,/, /g') with no trips; kept on the last timetable's."
-            echo "::warning::$note"; echo "DATA_NOTE=$note" >> "$GITHUB_ENV"
+            echo "::warning::$note"; echo "DATA_NOTE=${DATA_NOTE:+$DATA_NOTE }$note" >> "$GITHUB_ENV"
           else
             echo "::error::a route left with no trips, and its last trips not kept; yesterday's timetable stands"
             git checkout -- data/cvtd.json data/cvtd-shapes.json; echo "BROKE=${BROKE:+$BROKE }data/cvtd.json" >> "$GITHUB_ENV"

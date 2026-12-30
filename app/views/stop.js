@@ -1,6 +1,6 @@
 // The stop page, by time: what's next, then the rest of the day. Its states:
 // after the last bus, no service today, and a stop nothing calls at today.
-import { D, stopNo, stopIndex, stop, nextAt, timed, keptOn, today, newTimetable, timesChange, nextServiceDay, remember, isSaved, toggleSaved, stopAlerts, closedRoutes, dayAlert, quietWords, offDayWords, dayShape, alertsUntil, poolAt, POOL, A, distance } from '../data.js';
+import { D, stopNo, stopIndex, stop, nextAt, timed, keptOn, today, newTimetable, timesChange, nextServiceDay, remember, isSaved, toggleSaved, stopAlerts, closedRoutes, dayAlert, quietWords, offDayWords, dayShape, alertsUntil, poolAt, POOL, A, distance, bearing, compassWord } from '../data.js';
 import { relative, fmtDay, dayName, clockText, clockShort, dayFrom, isGone, minsTo } from '../time.js';
 import { about, routeNames, routeName, html, icon, corners, depRow, cancelledRow, routeLinks, headsign, lively, lastLine, sidesRow, travel, quarter, replaceTo, oneEach, keptDay, daysOffNote } from '../ui.js';
 import { cancelledAt } from '../rt.js';
@@ -40,6 +40,12 @@ export function render({ id, full, run, on }, clockNow) {
   // the card opened with the bus under the tabs. With no bus to come, after the words that say so.
   const goBtns = html`<div class="gobtns"><a class="btn btn-secondary" href="#/go/${s.id}">${icon('route', 16)}Directions</a></div>`;
   parts.push(html`<div class="head"><h1>${s.name}</h1><span class="where">${where}</span>${routeLinks(si)}${s.twin ? sidesRow(si) : ''}</div>`);
+  // The feed has the stop in the wrong place (tools/pins.py): moved to where it should be, and where Connect has it said
+  // (the map rings it, map.js pinsGeo); or, the right place not known, left there and said to be doubtful. The user:
+  // 'that way i can see that gtfs is wrong, riders aren't lied to, and we're also being useful'.
+  if (s.pin) parts.push(html`<div class="callout pinoff">${icon('info', 20)}<div>${'lat' in s.pin
+    ? html`<b>This stop may be in the wrong place.</b> ${D.agency.brand} shows it ${m2(distance(s.lat, s.lon, s.pin.lat, s.pin.lon))} ${compassWord(bearing(s.lat, s.lon, s.pin.lat, s.pin.lon))}.`
+    : html`<b>This stop is probably not where the map shows it.</b> Look for the bus stop sign.`}</div></div>`);
   // What a timed stop means, and the compass (which way and how far, turning with the phone, whenever there's a fix):
   // after the times, not ahead of them.
   const g = app.geo, tp = tpLine(si), dial = g ? html.raw(pointerDial(s.lat, s.lon, g, s.name).replace('class="dial"', 'class="dial small"')) : '';

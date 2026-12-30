@@ -23,3 +23,7 @@ After a failure, `tools/smoke/test-results` has a recording of each test that fa
 tests' is in `~/cacherider-smoke`; it can be deleted and the next run puts it back.
 
 **Undo a release:** `git revert` it, bump `VERSION`, push.
+
+**A stop CVTD's feed has in the wrong place:** the nightly job looks for one (`tools/pins.py`), puts it where
+OpenStreetMap or our last timetable had it, and the app says so. The night's commit and its GitHub warning name the
+stop. It clears by itself once the feed is right. To check a feed by hand: `python3 tools/pins.py feed.zip fixed.zip`.

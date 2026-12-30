@@ -152,6 +152,7 @@ function style(sat = true) {
     sources: {
       protomaps: { type: 'vector', tiles: [BASE + 'tiles/{z}/{x}/{y}.pbf'], minzoom: TILES.minzoom, maxzoom: TILES.maxzoom, bounds: TILES.bounds, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Improve this map</a>' },
       stops: { type: 'geojson', data: stopsGeo() },
+      pins: { type: 'geojson', data: pinsGeo() },
       lines: { type: 'geojson', data: drawn.lines || { type: 'FeatureCollection', features: [] } },
       lclosed: { type: 'geojson', data: drawn.closed || { type: 'FeatureCollection', features: [] } },
       seen: { type: 'geojson', data: seenGeo() },
@@ -229,6 +230,10 @@ function style(sat = true) {
       { id: 'usu-stops', type: 'symbol', source: 'ustops', minzoom: 12.5, layout: { 'icon-image': townIcon(['get', 'far'], ['get', 'icon']), 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.45, 15, 0.7, 17, 1], 'icon-allow-overlap': true }, paint: {} },
       { id: 'usu-labels', type: 'symbol', source: 'ustops', minzoom: 15.5, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': flavor === 'dark' ? '#eef0f2' : '#1d1f20', 'text-halo-color': flavor === 'dark' ? '#101214' : '#f2f2f3', 'text-halo-width': 1.2 } },
       // Stops from the streets in (z14); further out only the lit route's, in the layer after, so a stop is there because it was asked for.
+      // Where the feed has a stop it has in the wrong place (tools/pins.py): a faint ring, dotted to the stop itself, wide
+      // enough to go round another stop's dot under it. Said whose place it is once the stop's picked (applySelection).
+      { id: 'pin-tie', type: 'line', source: 'pins', minzoom: 13.5, filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round' }, paint: { 'line-color': flavor === 'dark' ? '#eef0f2' : '#1d1f20', 'line-opacity': 0.55, 'line-width': 2, 'line-dasharray': [0.1, 2.5] } },
+      { id: 'pin-ring', type: 'circle', source: 'pins', minzoom: 13.5, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 10, 17, 14, 19, 18], 'circle-opacity': 0, 'circle-stroke-color': flavor === 'dark' ? '#eef0f2' : '#1d1f20', 'circle-stroke-opacity': 0.55, 'circle-stroke-width': 1.75 } },
       // Open stops drawn over closed ones: twins across a street, ten metres apart, are one
       // dot zoomed out, and whichever came last in the list was the one seen, a closed ring hiding an open twin.
       { id: 'stops', type: 'circle', source: 'stops', minzoom: 12, layout: { 'circle-sort-key': ['case', ['get', 'closed'], 0, 1] }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 5.5, 17, 8, 19, 11],
@@ -246,6 +251,7 @@ function style(sat = true) {
   // The places search knows (the pamphlet's, OpenStreetMap's), their names only, quiet, from the streets in: what's
   // here, without a menu. Placed just under the basemap's street names, so a street's name (the address grid) and a
   // stop's win where they'd meet, and a place fills the gaps between.
+  st.layers.push({ id: 'pin-label', type: 'symbol', source: 'pins', minzoom: 13.5, filter: ['==', ['get', 'id'], ''], layout: { 'text-field': D.agency.brand + "'s location", 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-offset': [0, -1.4], 'text-anchor': 'bottom', 'text-allow-overlap': true }, paint: { 'text-color': flavor === 'dark' ? '#eef0f2' : '#1d1f20', 'text-halo-color': flavor === 'dark' ? '#101214' : '#f2f2f3', 'text-halo-width': 1.6 } });
   const placeLabels = { id: 'place-labels', type: 'symbol', source: 'places', minzoom: 15, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 8, 'text-padding': 4 }, paint: { 'text-color': flavor === 'dark' ? '#8d9095' : '#7a7c80', 'text-halo-color': flavor === 'dark' ? '#101214' : '#f2f2f3', 'text-halo-width': 1.2 } };
   const under = st.layers.findIndex(l => /^roads_labels/.test(l.id));
   st.layers.splice(under >= 0 ? under : st.layers.findIndex(l => l.id === 'spot-fill'), 0, placeLabels);
@@ -278,6 +284,13 @@ function stopsGeo() {
     if (!routes.length && s.routes.length) return [];
     const w = wears.get(i), raw = '#' + route(w && w[0] === 'c' ? w[1] : routes[0]).color;
     const c = w && w[0] === 'u' ? uline(w[1]) : sinkLine(raw), dc = w && w[0] === 'u' ? uline(w[1]) : lift(raw); return [{ type: 'Feature', id: +s.id, properties: { id: s.id, name: s.name, label: !s.hub ? s.name : s === south ? D.hub.name : '', by: s.hub ? '' : s.by || '', routes, color: c, dcolor: dc, gone: faded(c, false), dgone: faded(dc, true), done: done.has(i), ...closedOf(s, i, ymd) }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } }]; }) };
+}
+/** Where the feed has each stop it has in the wrong place and that was moved (tools/pins.py), and the way from there to it. */
+function pinsGeo() {
+  return { type: 'FeatureCollection', features: D.stops.filter(s => s.pin && 'lat' in s.pin).flatMap(s => {
+    const at = [s.pin.lon, s.pin.lat], f = (type, coordinates) => ({ type: 'Feature', properties: { id: s.id }, geometry: { type, coordinates } });
+    return [f('Point', at), f('LineString', [at, [s.lon, s.lat]])];
+  }) };
 }
 /** A stop's fill and edge: a closed one a ring; its route's colour when a route's in
  *  view; else its first route's, faded at the town's zoom once its last bus has been, as the lines are. */
@@ -2431,6 +2444,7 @@ function applySelection() {
   // A search's stops beside the panel, several at once, with the ring a picked stop wears; a stop picked, that one.
   map.setFilter('stop-selected', !selected && searchIds.length ? ['in', ['get', 'id'], ['literal', searchIds]] : ['==', ['get', 'id'], selected || '']);
   map.setFilter('usu-selected', ['==', ['get', 'id'], uHilite]);
+  map.setFilter('pin-label', ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'id'], selected || '']]);
   runRoutes = routesInPlay(); runLoops = loopsInPlay();
   // A loop with its way on drawn isn't drawn solid on top as well: the way is the loop, bright where it starts.
   litLines(map, hiLines, runLoops.length ? [] : hiLoops, runRoutes.length > 0 || runLoops.length > 0);
@@ -4114,7 +4128,10 @@ let stopAt = null;   // the stop last framed over its sheet: framed again when t
 function frameStop(ll, duration = 650) {
   stopAt = ll;
   // A run up by the frame (a time opened): the run's framing is the one, however the two land.
-  requestAnimationFrame(() => { if (!MT.R) frame(ll, { zoom: Math.max(map.getZoom(), 16), duration, essential: true }); });
+  // One the feed has in the wrong place: both places in view, the stop's and the feed's (tools/pins.py).
+  const off = D.stops.find(s => s.pin && 'lat' in s.pin && s.lon === ll[0] && s.lat === ll[1]);
+  const both = off && new maplibregl.LngLatBounds(ll, ll).extend([off.pin.lon, off.pin.lat]);
+  requestAnimationFrame(() => { if (!MT.R) both ? frame(both, { margin: 48, maxZoom: 16, duration, essential: true }) : frame(ll, { zoom: Math.max(map.getZoom(), 16), duration, essential: true }); });
 }
 
 /** The map asked where the rider will start from, for directions to a stop: the ask on the card, the map left as it is. */

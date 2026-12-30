@@ -190,6 +190,28 @@ test('home: a detour at one of your stops, at the top', PHONE, async ({ page }) 
   await expect(page).toHaveURL(new RegExp('#/stop/' + id));
 });
 
+test('a stop the feed has in the wrong place: moved, where the feed has it ringed and said; or its place doubted', PHONE, async ({ page }) => {
+  // Two stops made wrong (tools/pins.py), whatever the day's feed: one put right, one whose right place isn't known.
+  let ids = null;
+  await page.route('**/data/cvtd.json', async r => {
+    const res = await r.fetch(), j = await res.json(), two = j.stops.filter(s => !s.hub && s.routes.length && !s.pin).slice(0, 2);
+    two[0].pin = { lat: two[0].lat, lon: two[0].lon - 0.0048 }; two[1].pin = {};
+    ids = two.map(s => s.id);
+    await r.fulfill({ response: res, json: j });
+  });
+  await open(page);
+  await go(page, '#/stop/' + ids[0]);
+  await mapReady(page);
+  const said = page.locator('.callout.pinoff').filter({ visible: true }).first();
+  await expect(said).toContainText(/shows it 0\.2 mi west\.$/);
+  await page.waitForFunction(id => window.__map.queryRenderedFeatures({ layers: ['pin-ring'] }).some(f => f.properties.id === id) && window.__map.queryRenderedFeatures({ layers: ['pin-label'] }).length > 0, ids[0], { polling: 500 });
+  await go(page, '#/stop/' + ids[1]);
+  await expect(said).toContainText('Look for the bus stop sign');
+  // and only those: a stop in its place says nothing
+  await go(page, '#/stop/' + await page.evaluate(async () => (await import('/app/data.js')).D.stops.find(s => !s.hub && !s.pin).id));
+  await expect(page.locator('.callout.pinoff').filter({ visible: true })).toHaveCount(0);
+});
+
 test('a stop out of the timetable: its page, saved, at the top of home', PHONE, async ({ page }) => {
   await open(page);
   // One kept out (tools/gone.py: a detour's, while a notice names it and a week after), if any are.
