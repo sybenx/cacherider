@@ -4128,9 +4128,11 @@ let stopAt = null;   // the stop last framed over its sheet: framed again when t
 function frameStop(ll, duration = 650) {
   stopAt = ll;
   // A run up by the frame (a time opened): the run's framing is the one, however the two land.
-  // One the feed has in the wrong place: both places in view, the stop's and the feed's (tools/pins.py).
-  const off = D.stops.find(s => s.pin && 'lat' in s.pin && s.lon === ll[0] && s.lat === ll[1]);
-  const both = off && new maplibregl.LngLatBounds(ll, ll).extend([off.pin.lon, off.pin.lat]);
+  // One the feed has in the wrong place (tools/pins.py): in view with it, where the feed has it; or, its right place not
+  // known, the two stops it comes between, as its page says.
+  const off = D.stops.find(s => s.pin && s.lon === ll[0] && s.lat === ll[1]);
+  const with_ = !off ? [] : 'lat' in off.pin ? [off.pin] : (off.pin.between || []).map(id => D.stops[D.stopById[id]]).filter(Boolean);
+  const both = with_.length ? with_.reduce((b, p) => b.extend([p.lon, p.lat]), new maplibregl.LngLatBounds(ll, ll)) : null;
   requestAnimationFrame(() => { if (!MT.R) both ? frame(both, { margin: 76, maxZoom: 16, duration, essential: true }) : frame(ll, { zoom: Math.max(map.getZoom(), 16), duration, essential: true }); });
 }
 

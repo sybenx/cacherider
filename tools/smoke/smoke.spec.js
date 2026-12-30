@@ -206,7 +206,7 @@ test('a stop the feed has in the wrong place: moved, where the feed has it ringe
   await expect(said).toContainText(/puts this stop 0\.2 mi west, but/);
   await page.waitForFunction(id => window.__map.queryRenderedFeatures({ layers: ['pin-ring'] }).some(f => f.properties.id === id) && window.__map.queryRenderedFeatures({ layers: ['pin-label'] }).length > 0, ids[0], { polling: 500 });
   await go(page, '#/stop/' + ids[1]);
-  await expect(said).toContainText(/should be between .+ and .+\./);
+  await expect(said).toContainText(/should be (near .+, )?between .+ and .+\./);
   // and only those: a stop in its place says nothing
   await go(page, '#/stop/' + await page.evaluate(async () => (await import('/app/data.js')).D.stops.find(s => !s.hub && !s.pin).id));
   await expect(page.locator('.callout.pinoff').filter({ visible: true })).toHaveCount(0);

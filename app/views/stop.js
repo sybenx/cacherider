@@ -47,7 +47,7 @@ export function render({ id, full, run, on }, clockNow) {
     const near = (s.pin.between || []).map(id => D.stops[D.stopById[id]]).filter(Boolean);
     parts.push(html`<div class="callout pinoff">${icon('info', 20)}<div>${'lat' in s.pin
       ? html`${D.agency.brand} puts this stop ${m2(distance(s.lat, s.lon, s.pin.lat, s.pin.lon))} ${compassWord(bearing(s.lat, s.lon, s.pin.lat, s.pin.lon))}, but that looks like a mistake.`
-      : html`<b>This stop is probably not where the map shows it.</b>${near.length === 2 ? html` It should be between <a href="#/stop/${near[0].id}">${near[0].name}</a> and <a href="#/stop/${near[1].id}">${near[1].name}</a>.` : ''}`}</div></div>`);
+      : html`<b>This stop is probably not where the map shows it.</b>${near.length === 2 ? html` It should be ${s.by ? `near ${s.by}, ` : ''}between <a href="#/stop/${near[0].id}">${near[0].name}</a> and <a href="#/stop/${near[1].id}">${near[1].name}</a>.` : ''}`}</div></div>`);
   }
   // What a timed stop means, and the compass (which way and how far, turning with the phone, whenever there's a fix):
   // after the times, not ahead of them.
