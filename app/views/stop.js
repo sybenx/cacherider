@@ -41,7 +41,7 @@ export function render({ id, full, run, on }, clockNow) {
   const goBtns = html`<div class="gobtns"><a class="btn btn-secondary" href="#/go/${s.id}">${icon('route', 16)}Directions</a></div>`;
   parts.push(html`<div class="head"><h1>${s.name}</h1><span class="where">${where}</span>${routeLinks(si)}${s.twin ? sidesRow(si) : ''}</div>`);
   // The feed has the stop in the wrong place (tools/pins.py): moved to where it should be, and where Connect has it said
-  // (the map rings it, map.js pinsGeo); or, the right place not known, left there and said to be doubtful. The user:
+  // (the map marks both, map.js pinsGeo); or, the right place not known, left there and said to be doubtful. The user:
   // 'that way i can see that gtfs is wrong, riders aren't lied to, and we're also being useful'.
   if (s.pin) {
     const near = (s.pin.between || []).map(id => D.stops[D.stopById[id]]).filter(Boolean);
