@@ -2393,7 +2393,7 @@ function wireChrome(app) {
   mapSearch = v => { clearTimeout(t); t = setTimeout(() => {
     const q = v.trim();
     if (!q) { results.classList.add('hidden'); return; }
-    results.innerHTML = searchResults(q, now(), null, true);   // the matches at once, their next buses just after
+    results.innerHTML = searchResults(q, now(), true);   // the matches at once, their next buses just after
     const tok = ++searchTok;
     afterPaint(() => { if (tok === searchTok && !results.classList.contains('hidden')) fillLater(results); });
     forMap(results);
@@ -3389,6 +3389,7 @@ const pad = () => panelRight() ? { left: 0, top: 0, right: padW || 0, bottom: 0 
  *  under it. This one keeps the part you can see inside the edges, and zooms in as far as it takes to. */
 const EDGE = [[-112.4, 41.3], [-111.3, 42.4]];
 let boxSeen = null;
+let cardOver = 0;   // how much of the map's foot a phone's directions card covers, as last framed (frameWay)
 function keepIn(c, z) {
   const zoom = Math.min(Math.max(+z, 8), 19);
   if (!map) return { center: c, zoom };
@@ -3397,15 +3398,18 @@ function keepIn(c, z) {
   if (!boxSeen || !map.isMoving() || t - boxSeen.t > 100) boxSeen = { t, w: el.clientWidth, h: el.clientHeight };
   const p = map.getPadding(), vw = boxSeen.w - p.left - p.right, vh = boxSeen.h - p.top - p.bottom;
   if (vw <= 0 || vh <= 0) return { center: c, zoom };
+  // Under a phone's card is not a part you can see either: with the directions' card pulled up, a long trip framed in the
+  // strip above it needs the map's foot past the south edge. Held inside, the way slid under the card, Preston in its place.
+  const under = Math.min(cardOver, vh - MIN_ROOM);
   const mx = lng => (lng + 180) / 360, my = lat => (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2;
   const lngOf = x => x * 360 - 180, latOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
   let ws = 512 * 2 ** zoom, z2 = zoom;
   const x0 = mx(EDGE[0][0]), x1 = mx(EDGE[1][0]), y0 = my(EDGE[1][1]), y1 = my(EDGE[0][1]);
-  const need = Math.max(vw / ((x1 - x0) * ws), vh / ((y1 - y0) * ws));
+  const need = Math.max(vw / ((x1 - x0) * ws), (vh - under) / ((y1 - y0) * ws));
   if (need > 1) { z2 = zoom + Math.log2(need); ws = 512 * 2 ** z2; }
-  const hx = vw / 2 / ws, hy = vh / 2 / ws, x = mx(c.lng), y = my(c.lat);
+  const hx = vw / 2 / ws, hy = vh / 2 / ws, foot = hy - under / ws, x = mx(c.lng), y = my(c.lat);
   const cx = x1 - x0 <= 2 * hx ? (x0 + x1) / 2 : Math.min(Math.max(x, x0 + hx), x1 - hx);
-  const cy = y1 - y0 <= 2 * hy ? (y0 + y1) / 2 : Math.min(Math.max(y, y0 + hy), y1 - hy);
+  const cy = y1 - y0 <= hy + foot ? (y0 + y1 + hy - foot) / 2 : Math.min(Math.max(y, y0 + hy), y1 - foot);
   return { center: new maplibregl.LngLat(lngOf(cx), latOf(cy)), zoom: z2 };
 }
 /** How far down the map the search bar and any notice over it reach. */
@@ -4708,7 +4712,7 @@ export function runFocus(si) {
 // a swipe away; beside a wide screen's panel the directions page stays, the way picked marked there.
 let JR = null, jrKey = null, jrFramed = null, jrBounds = null;
 /** The way drawn, framed in the room left: its ends' rings clear of the edges (a margin wider than theirs, 11 px). */
-const frameWay = (duration = 600) => { if (JR && jrBounds) frame(jrBounds, { margin: wide() ? 40 : 28, maxZoom: 16.5, bearing: 0, duration }); };
+const frameWay = (duration = 600) => { if (!JR || !jrBounds) return; cardOver = wide() ? 0 : room().bottom; frame(jrBounds, { margin: wide() ? 40 : 28, maxZoom: 16.5, bearing: 0, duration }); };
 const ink = () => dark() ? '#eef0f2' : '#1d1f20', paperInk = () => dark() ? '#101214' : '#f2f2f3';
 const jpt = x => typeof x === 'string' ? U.stops[+x.slice(1)] : D.stops[x];
 /** The layers a way adds, once (and again after a restyle, which drops them): the steep ground, its walks, its ring and
@@ -4773,12 +4777,12 @@ function dressJourney() {
 /** The way drawn, or put away (null). Drawn afresh only when the way itself changes; framed when it's a new one. */
 let jrNone = null, jrNoneB = null;   // a 'no way by bus' up: its two ends on the map, its card; and what it frames
 /** A 'no way by bus' framed: its ends and the stops its card names, in the room the card leaves. */
-const frameNone = (duration = 600) => { if (jrNone && jrNoneB) frame(wide() || col.querySelector('#mapcard').dataset.min ? jrNoneB.all : jrNoneB.core, { margin: wide() ? 80 : 24, maxZoom: 16, bearing: 0, duration }); };
+const frameNone = (duration = 600) => { if (!jrNone || !jrNoneB) return; cardOver = wide() ? 0 : room().bottom; frame(wide() || col.querySelector('#mapcard').dataset.min ? jrNoneB.all : jrNoneB.core, { margin: wide() ? 80 : 24, maxZoom: 16, bearing: 0, duration }); };
 async function mainJourney(J, app) {
   if (!map) return;
   if (!ready) { if (J) map.once('load', () => mainJourney(J, app)); return; }
   if (!(J && J.none) && jrNone) {
-    jrNone = null; jrNoneB = null; if (nearBy === 'none') markNear();   // its own marks only: the near view may have just made its own
+    cardOver = 0; jrNone = null; jrNoneB = null; if (nearBy === 'none') markNear();   // its own marks only: the near view may have just made its own
     if (!J) steepShown(map, false);
     if (map.getSource('jr')) map.getSource('jr').setData({ type: 'FeatureCollection', features: [] });
     const card = col.querySelector('#mapcard');
@@ -4809,7 +4813,7 @@ async function mainJourney(J, app) {
   }
   if (!J) {
     if (!JR) return;
-    JR = null; jrKey = null; jrFramed = null; steepWalks = null;
+    cardOver = 0; JR = null; jrKey = null; jrFramed = null; steepWalks = null;
     steepShown(map, false);
     for (const id of ['run', 'jr']) if (map.getSource(id)) map.getSource(id).setData({ type: 'FeatureCollection', features: [] });
     for (const id of [...RUN_HIDE, 'stop-selected']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');

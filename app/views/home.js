@@ -13,16 +13,16 @@ import { nearMe, nearOff, installCard, installTop, wireInstall } from '../main.j
 import { testLine, shutTestInvite } from './test.js';
 import { pointerMark, wirePointers } from '../pointer.js';
 import { U, stopRowU, chip, live, shuttleWords, offHours, isStale, board, hasData, lastSeen, liveTag, hoursWords } from '../usu.js';
-import { results, pickOf, forPick, placeRows } from './find.js';
+import { results, placeRows } from './find.js';
 import { placeNamed } from '../places.js';
 import { hubHero, mount as hubMount } from './hub.js';
 import { byWalk, spotOf, spotKey, walkMins } from '../geo.js';
 import { isWide } from '../wide.js';
 import { tripCards } from './go.js';
 
-export function render({ q, page, pick, from }, clockNow) {
+export function render({ q, page }, clockNow) {
   const app = window.__app;
-  if (page === 'search' || q) return searchPage(q, clockNow, app, pickOf(pick, from));
+  if (page === 'search' || q) return searchPage(q, clockNow, app);
   return landing(clockNow, app);
 }
 
@@ -110,9 +110,9 @@ function landing(clockNow, app) {
   // three of the list a tap harder to find). Beside a wide screen's map, the top bar's box is this one.
   const first = !stopHero && !geo;
   // A first visit: what the app is, in a line, before the ways in (a search box and a location button said nothing of it).
-  if (first) parts.push(html`<p class="land-purpose">See when the next bus comes to your stop, Connect or the Aggie Shuttle.</p>`);
+  if (first) parts.push(html`<p class="land-purpose">Bus times and directions, for Connect and the Aggie Shuttle.</p>`);
   parts.push(html`<div class="ask${first ? '' : ' land-where'}">
-    <form class="search" id="search" role="search"><input class="input" type="search" placeholder="${first ? 'Street, place or route' : 'Where to?'}" autocomplete="off" aria-label="Search stops, places and routes"><span class="lead">${icon('search', 22)}</span></form>
+    <form class="search" id="search" role="search"><input class="input" type="search" placeholder="Where to?" autocomplete="off" aria-label="Search stops, places and routes"><span class="lead">${icon('search', 22)}</span></form>
     ${first ? html`<button class="btn btn-primary btn-lg blueprint" id="near-ask" type="button">${corners()}${icon('near', 20)}Show the stops near me</button>
       <a class="btn btn-secondary btn-lg" href="#/map/me">${icon('pin', 20)}Pick a spot on the map</a>` : whereFrom(geo)}</div>`);
   parts.push(homeLine(geo, trips), hubLine(clockNow), shuttleLine(clockNow), isWide() ? '' : routesLine());   // wide, the chips below are the routes
@@ -427,27 +427,21 @@ function shuttleLine(clockNow) {
 
 // ---- search, on its own page
 let searchFull = null, fillLaterFor = null;   // the search last shown with its next buses; the one waiting for them
-function searchPage(q, clockNow, app, pick = null) {
+function searchPage(q, clockNow, app) {
   const parts = [];
-  // Picking one end for directions: every stop in the results leads to the journey from it (or to it), not its page.
-  parts.push(html`<div class="titlebar m-only"><span class="wordmark">Cache Rider</span><button class="btn btn-secondary" id="near">${icon('near', 20)}Near me${app && app.geo ? html.raw(' <span class="muted">· on</span>') : ''}</button></div>`);
-  if (pick) parts.push(html`<div class="notice pickfrom">${icon('route', 16)}<span>${pick.to ? 'Where will you start from?' : 'Where to?'} A stop, a place or an address. ${pick.to ? 'Going to' : 'Setting off from'} <b>${pick.name}</b></span></div>`);
-  parts.push(html`<div class="pad"><form class="search" id="search" role="search" data-for="${pick && pick.to || ''}" data-from="${pick && pick.from || ''}"><input class="input" type="search" placeholder="${pick ? 'Stop, place or address' : 'Street, place or route, e.g. 500 North'}" value="${q}" autocomplete="off" aria-label="Search stops, places and routes"><span class="lead">${icon('search', 22)}</span></form></div>`);
-  // Or on the map: a stop tapped, or any spot. Up top, beside the box, as the other way of saying where.
-  if (pick) {
-    const key = k => { const sp = spotOf(k); return sp ? spotKey(sp.lat, sp.lon, sp.label) : k; };
-    parts.push(html`<div class="pad pickmap"><a class="btn btn-secondary btn-lg btn-block" href="${pick.to ? '#/map/from/' + key(pick.to) : '#/map/to/' + key(pick.from)}">${icon('map', 20)}${pick.to ? 'Pick the start on the map' : 'Pick where to on the map'}</a></div>`);
-  }
+  // Near me while there's no word typed: its stops are listed then; beside results it changed nothing on the page.
+  parts.push(html`<div class="titlebar m-only"><span class="wordmark">Cache Rider</span>${q ? '' : html`<button class="btn btn-secondary" id="near">${icon('near', 20)}Near me${app && app.geo ? html.raw(' <span class="muted">· on</span>') : ''}</button>`}</div>`);
+  parts.push(html`<div class="pad"><form class="search" id="search" role="search"><input class="input" type="search" placeholder="Street, place or route, e.g. 500 North" value="${q}" autocomplete="off" aria-label="Search stops, places and routes"><span class="lead">${icon('search', 22)}</span></form></div>`);
   if (q) {
     // A new search's matches at once, as it's typed; their next buses the moment after (and in full on any redraw after).
     const later = q !== searchFull;
     if (later) requestAnimationFrame(() => setTimeout(() => { const el = document.getElementById('side'); if (el && fillLaterFor === q) { searchFull = q; fillLater(el); } }, 0));
     fillLaterFor = q;
-    parts.push(results(q, clockNow, pick, later));
+    parts.push(results(q, clockNow, later));
     return { html: parts.join(''), mount, title: 'Search' };
   }
-  // Saved places, before a word is typed: directions there (or, picking an end, that end) in a tap.
-  parts.push(html.raw(placeRows('', pick)));
+  // Saved places, before a word is typed: directions there in a tap.
+  parts.push(html.raw(placeRows()));
   if (app && app.geo) parts.push(nearestSection(app.geo, clockNow));
   const rec = recent();
   if (rec.length) parts.push(html`<div class="section">${icon('history', 16)}Recent on this device</div><div class="list">${rec.map(id => stopRow(D.stopById[id], nextAt(D.stopById[id], 1, clockNow)[0], clockNow))}</div>`);
@@ -461,9 +455,6 @@ function mount(el, app) {
   wirePointers(el, app);
   if (el.querySelector('.hubhero')) hubMount(el);   // the Center's countdown, by the second, as on its board
   const form = el.querySelector('#search');
-  // Choosing one end of a journey: the stops listed lead to the journey from (or to) each.
-  const pick = form && pickOf(form.dataset.for, form.dataset.from);
-  if (pick) forPick(el, pick);
   // The home page's wide box, on a phone or a tablet, is a door, not a field: a tap into it is search, its box at the
   // top, focused, carrying anything typed, so the keyboard never covers it. The tap's own focus raises the keyboard
   // and the search's box takes the focus over in the same redraw, so the keyboard stays up. Beside the map (expanded)
@@ -503,8 +494,7 @@ function mount(el, app) {
 }
 function go(q, live = false) {
   q = q.trim();
-  const form = document.getElementById('search'), pick = !form ? '' : form.dataset.for ? '&for=' + encodeURIComponent(form.dataset.for) : form.dataset.from ? '&from=' + encodeURIComponent(form.dataset.from) : '';
-  const target = q ? '#/search?q=' + encodeURIComponent(q) + pick : pick ? '#/search?' + pick.slice(1) : '#/';
+  const target = q ? '#/search?q=' + encodeURIComponent(q) : '#/';
   if (location.hash === target) return;
   if (live) history.replaceState(history.state, '', target); else location.hash = target;
   window.dispatchEvent(new HashChangeEvent('hashchange'));

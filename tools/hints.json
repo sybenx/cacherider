@@ -1,5 +1,6 @@
 {
-  "_": "Agency-specific wording. Headsigns are rewritten whole; towns map a GTFS suffix to how the app names the place.",
+  "_": "Agency-specific wording. Headsigns are rewritten whole; spelled gives initials few riders know in full, in a stop's landmark and a route's description; towns map a GTFS suffix to how the app names the place.",
+  "spelled": { "MLMS": "Mt. Logan Middle School", "LHS": "Logan High" },
   "brand": "Connect",
   "agency_url": "https://rideconnectutah.gov/",
   "agency_fares": "https://rideconnectutah.gov/zero-fare/",

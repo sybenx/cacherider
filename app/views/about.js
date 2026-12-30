@@ -11,8 +11,8 @@ import { canPush, needsHome, pushSub, pushOn, pushOff, PUSH_FAILED } from '../pu
 
 export function render({ section }, clockNow) {
   const left = html`<div class="backbar"><a class="btn btn-ghost" href="#/" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Stops</a></div>
-    <div class="head"><h1>Settings &amp; about</h1></div>
-    <div class="section" id="alerts">${icon('ban', 16)}Service alerts</div>
+    ${section === 'alerts' ? html`<div class="head" id="alerts"><h1>Service alerts</h1></div>` : html`<div class="head"><h1>Settings &amp; about</h1></div>
+    <div class="section" id="alerts">${icon('ban', 16)}Service alerts</div>`}
     ${alertsBlock(clockNow, section === 'alerts')}
     ${notifyRow()}
     <div class="section">${icon('sliders', 16)}Settings</div>

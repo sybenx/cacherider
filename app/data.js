@@ -877,11 +877,11 @@ export function roadRuns(t) {
   const ymd = t.ymd || now().ymd, road = new Set(corridor(t.r));
   return timesOn(t.si, ymd).filter(x => road.has(x.r) && x.trip !== undefined).map(r => ({ ...r, ymd }));
 }
-/** What a run does that a part-way last doesn't: 'all the way round' a circuit's, from the Transit Center and back to
- *  it; 'all the way' another's. */
+/** What a run does that a part-way last doesn't: a 'full loop', from the Transit Center and back to it; a 'full
+ *  trip', another's. */
 export function allTheWay(ti) {
   const st = tripStops(ti), te = tripEnd(ti);
-  return 'all the way' + (st.length && D.stops[st[0][1]].hub && te && D.stops[te.si].hub ? ' round' : '');
+  return 'full ' + (st.length && D.stops[st[0][1]].hub && te && D.stops[te.si].hub ? 'loop' : 'trip');
 }
 export function lastRun(t) {
   if (t.trip === undefined || t.si === undefined) return null;

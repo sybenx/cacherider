@@ -260,7 +260,7 @@ export async function render(tick = false) {
   let view;
   try {
     if (name === 'home') view = home.render({ q: q.q || '', page: 'home' }, clockNow);
-    else if (name === 'search') view = home.render({ q: q.q || '', page: 'search', pick: q.for || '', from: q.from || '' }, clockNow);
+    else if (name === 'search') view = home.render({ q: q.q || '', page: 'search' }, clockNow);
     else if (name === 'go') view = go.render({ ...goArgs, plan: q.plan, t: q.t }, clockNow);
     else if (name === 'stop') view = stopView.render({ id: seg[1], full: seg[2] === 'all', run: q.run, on: q.on }, clockNow);
     else if (name === 'hub') view = hub.render({ bay: seg[1], day: q.day === '1' ? '' : null, on: q.on }, clockNow);
@@ -642,10 +642,8 @@ function wireHeader() {
 }
 let searchFrom = null;   // where the header's search was started from, off the search page
 function panelSearch(v) {
-  const q = v.trim(), { seg, q: params } = parse(), onSearch = seg[0] === 'search';
-  // Picking one end of a journey on the search page: the pick goes on with whatever's typed.
-  const keep = onSearch ? ['for', 'from'].filter(k => params[k]).map(k => k + '=' + encodeURIComponent(params[k])).join('&') : '';
-  const target = q ? '#/search?q=' + encodeURIComponent(q) + (keep ? '&' + keep : '') : keep ? '#/search?' + keep : null;
+  const q = v.trim(), { seg } = parse(), onSearch = seg[0] === 'search';
+  const target = q ? '#/search?q=' + encodeURIComponent(q) : null;
   if (!target) {   // cleared: back to where it was started from
     if (onSearch && searchFrom !== null) { searchFrom = null; history.back(); } else if (onSearch) location.hash = '#/';
     return;
