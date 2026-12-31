@@ -2,7 +2,7 @@
 // route lines, and a card for the stop you tap. Loaded only when first shown.
 import * as maplibregl from '../../vendor/maplibre-gl.mjs';
 import { layers, namedFlavor } from '../../vendor/basemaps.mjs';
-import { D, swapsOn, staysOn, BASE, nearest, stop, PIN, offSeason, route, nextAt, timed, POOL, poolSpan, poolHours, servicesOn, nextServiceDay, holidayOn, offDayWords, nextPulse, distance, stopAlerts, closedRoutes, activeAlerts, alertRoutes, timesOn, tripStops, tripEnd, nextTrip, tripRoute, onRequest, A, P as PLACES, O as OSM_PLACES, routeAlerts, routeOrder, runEnd, prevTrip, lastTripOn, runOf, dirName, family, familyKey, familyNow, isHalf, corridor, corridorKey, kinOf, roadOf, dayPart, nextRunOf, pref, opOf, carriesOn, agencyRuns, keptOn } from '../data.js';
+import { D, swapsOn, staysOn, BASE, nearest, stop, PIN, offSeason, route, nextAt, timed, POOL, poolSpan, poolHours, servicesOn, nextServiceDay, holidayOn, offDayWords, nextPulse, distance, stopAlerts, closedRoutes, activeAlerts, alertRoutes, timesOn, tripStops, tripNamed, tripEnd, nextTrip, tripRoute, onRequest, A, P as PLACES, O as OSM_PLACES, routeAlerts, routeOrder, runEnd, prevTrip, lastTripOn, runOf, dirName, family, familyKey, familyNow, isHalf, corridor, corridorKey, kinOf, roadOf, dayPart, nextRunOf, pref, opOf, carriesOn, agencyRuns, keptOn } from '../data.js';
 import { now, relative, fmtDay, dayName, clock, clockText, clockShort, metres, dayFrom, isGone, isDue, minsTo } from '../time.js';
 import { about as aboutMark, busName, daysOffNote, routeName, html, icon, timedMark, badge, badges, time, sched, corners, stopRow, isLoop, when, loopArrival, liveMark, headsign, lively, fillLater, routeBadgeLink, heard, heardName, closeTo, replaceTo, openTo, routeHref, travel, keptDay } from '../ui.js';
 import { nearMe, morph } from '../main.js';
@@ -1748,7 +1748,7 @@ function nextOf(b, ti, clockNow) {
     if (id === b.trip || String(u.v) !== vid || !u.first || u.first.time < after) continue;
     if (!best || u.first.time < best.time) best = { id, time: u.first.time };
   }
-  const i = best ? D.trips.indexOf(best.id) : -1;
+  const i = best ? (tripNamed(best.id) ?? -1) : -1;
   return i >= 0 ? i : nextTrip(ti, clockNow.ymd);
 }
 
@@ -1852,7 +1852,7 @@ function follow(ri, along, buses, clockNow) {   // along: a bus's place on the r
   const out = {};
   const lead = buses.filter(b => along(b) >= 0).sort((a, b) => along(b) - along(a))[0];
   if (lead) {
-    const ti = D.trips.indexOf(lead.trip), nti = ti >= 0 ? nextOf(lead, ti, clockNow) : undefined, tr = nti !== undefined && tripRoute(nti);
+    const ti = (tripNamed(lead.trip) ?? -1), nti = ti >= 0 ? nextOf(lead, ti, clockNow) : undefined, tr = nti !== undefined && tripRoute(nti);
     // Only a bus that goes straight on as another route: the user, of 'stay on bus 16 from the am and it will become the
     // pm bus': 'this is nonsense. there's hours gaps between. and the bus goes out of service'. Its next run starting
     // more than 45 minutes after this one ends (the run sheet's rule, stopwide.js), or the other half of its own route
@@ -1866,7 +1866,7 @@ function follow(ri, along, buses, clockNow) {   // along: a bus's place on the r
   // A bus off this route now, whose trip before was this route's and not long done.
   for (const b of rtStale() ? [] : rt.buses) {
     if (b.ri === ri) continue;
-    const ti = D.trips.indexOf(b.trip), pti = ti >= 0 ? prevTrip(ti, clockNow.ymd) : undefined, pr = pti !== undefined && tripRoute(pti);
+    const ti = (tripNamed(b.trip) ?? -1), pti = ti >= 0 ? prevTrip(ti, clockNow.ymd) : undefined, pr = pti !== undefined && tripRoute(pti);
     if (!pr || pr.r !== ri) continue;
     const ps = tripStops(pti);
     if (!ps.length || clockNow.min - ps[ps.length - 1][0] > 60) continue;
@@ -1977,7 +1977,7 @@ function lastRun(ri, d, seq, clockNow, dirWord) {
   const run = runOf(t.trip, clockNow.ymd), lastTi = run[run.length - 1], onward = run.slice(run.indexOf(t.trip) + 1);
   const stops = tripStops(lastTi);
   // How late: the bus's own, once it's out (on any trip of the run); before that, the feed's word on its leaving.
-  const bus = rtStale() ? null : rt.buses.find(b => run.includes(D.trips.indexOf(b.trip)));
+  const bus = rtStale() ? null : rt.buses.find(b => run.includes((tripNamed(b.trip) ?? -1)));
   const u = bus && rt.trips[bus.trip], p = predict({ ...t, day: 0 });
   const delay = u && u.lastDelay !== null ? u.lastDelay : p && !p.gone ? p.delay || 0 : 0;
   const te = tripEnd(lastTi), turn = onward.length ? tripEnd(t.trip) : null;
@@ -3884,7 +3884,7 @@ function connectCard(b, app, bare = false) {
 }
 /** The scheduled minute of this bus's trip at a stop, for the late/early word. */
 function schedAt(si, b) {
-  const ti = D.trips ? D.trips.indexOf(b.trip) : -1;
+  const ti = D.trips ? (tripNamed(b.trip) ?? -1) : -1;
   if (ti < 0) return null;
   for (const rows of Object.values(D.times[si] || {})) for (const t of rows) if (t[4] === ti) return t[0];
   return null;
@@ -5071,7 +5071,7 @@ async function routeTimes(ri, clockNow) {
  *  55 North Main round to 55 North Main with the Center partway, so the run cuts off there; a bus past the Center
  *  runs to its trip's end and on into the next trip, up to the Center. Null for a trip the timetable lacks. */
 function runAhead(b, clockNow) {
-  const ti0 = D.trips.indexOf(b.trip);
+  const ti0 = (tripNamed(b.trip) ?? -1);
   if (ti0 < 0) return null;
   const trips = new Map(), u = rt.trips[b.trip], nowS = Date.now() / 1000;
   // Where it is: the stop the feed says it calls at next; failing that, the first stop not long behind the clock
@@ -5169,7 +5169,7 @@ function approachPath(b, target, si, clockNow) {
 function busPath(b, clockNow) {
   const p = busPlace(b);
   if (p) return pathFrom(p.ti, p.k, b.ri, clockNow);
-  const ti0 = D.trips.indexOf(b.trip);
+  const ti0 = (tripNamed(b.trip) ?? -1);
   if (ti0 < 0) return [];
   const seq0 = tripStops(ti0), nextSi = nextStopOf(b);
   let k = nextSi !== undefined ? seq0.findIndex(x => x[1] === nextSi) : -1;

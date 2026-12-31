@@ -4,7 +4,7 @@
 // and their hours, so next October's, or a night added or dropped, needs nothing here. The art is drawn in
 // pumpkin-art.js, no image to fetch. Its look is Claude Design's, the walk at night (the project's
 // templates/pumpkin-walk-explore).
-import { D, stopNo, nextAt, timesOn, distance, tripEnd, cutAfter, offSeason } from '../data.js';
+import { D, stopNo, nextAt, timesOn, distance, tripEnd, tripNamed, cutAfter, offSeason } from '../data.js';
 import { now, dayFrom, dayName, fmtDay, clock, clockText, clockShort, minsTo } from '../time.js';
 import { html, icon, liveMark, liveWord, sched, lively } from '../ui.js';
 import { rt, rtStale } from '../rt.js';
@@ -90,16 +90,14 @@ function stopNext(si, to, ri, clockNow) {
  *  bus's trip, the timetable's minutes at the two stops and its end, moved by the feed's word on it, not from its dot:
  *  the loop goes out along one street and back by three others, and its minutes are what's read. Null when the feed
  *  is quiet. */
-let tripAt = null;
 function onTheLine(ri, A, B, clockNow) {
   if (rtStale()) return null;
-  if (!tripAt || tripAt.built !== D.feed.built) tripAt = { built: D.feed.built, idx: new Map(D.trips.map((id, i) => [id, i])) };
   const t = nowExact(clockNow), out = [];
   const atA = new Map(timesOn(A, clockNow.ymd).filter(x => x.r === ri).map(x => [x.trip, x]));
   const atB = new Map(timesOn(B, clockNow.ymd).filter(x => x.r === ri).map(x => [x.trip, x]));
   for (const b of rt.buses) {
     if (b.ri !== ri || !b.trip) continue;
-    const ti = tripAt.idx.get(b.trip), a = atA.get(ti), z = atB.get(ti);
+    const ti = tripNamed(b.trip), a = atA.get(ti), z = atB.get(ti);
     if (ti === undefined || !a || !z) continue;
     const zl = lively(z), delay = zl.live ? zl.min - z.min : 0;   // the feed's word at the foot, carried to the trip
     const tA = a.min + delay, tB = zl.min, end = tripEnd(ti), tEnd = (end ? end.min : z.min + (z.min - a.min)) + delay;

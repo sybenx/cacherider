@@ -135,13 +135,19 @@ for s in raw_stops:
 
 # ---- departures: one row per (stop, service): [minute, route index, headsign index, direction, trip index]
 # The trip index names the trip in the realtime feed, whose ids match the static ones without any -N suffix.
+# Two calendars can run one name differently: on 31 Dec 2026 the last Green Loop, G3_1838, ends at the Transit Center at
+# 7:01 PM, and from 2 Jan the same G3_1838 (-3 in the file) goes all the way round. Each way of running it is an index
+# of its own, the name in `trips` once for each (the app's tripNamed picks the day's); one index for both had New
+# Year's Eve's last loops go round again, to an end the ordinary day has. Calls the same to the minute, one index.
 trips = {t['trip_id']: t for t in table('trips.txt')}
-trip_ids, trip_idx = [], {}
+trip_ids, trip_idx = [], {}   # trip_idx: a trip id as the file has it, or a (name, its calls) → its index
 def trip_index(tid):
-    base = re.sub(r'-\d+$', '', tid)
-    if base not in trip_idx:
-        trip_idx[base] = len(trip_ids); trip_ids.append(base)
-    return trip_idx[base]
+    if tid not in trip_idx:
+        base = re.sub(r'-\d+$', '', tid)
+        way = (base, tuple((r['stop_id'], mins(r['departure_time'] or r['arrival_time']), r.get('pickup_type') == '1') for r in by_trip.get(tid, [])))
+        if way not in trip_idx: trip_idx[way] = len(trip_ids); trip_ids.append(base)
+        trip_idx[tid] = trip_idx[way]
+    return trip_idx[tid]
 head_hints = H.get('headsigns', {})
 headsigns, head_idx = [], {}
 def head(t):
@@ -158,17 +164,20 @@ timepoints = {}   # route index → its timepoint stops (feed indices)
 by_trip = {}
 for st in table('stop_times.txt'):
     by_trip.setdefault(st['trip_id'], []).append(st)
+for rows in by_trip.values(): rows.sort(key=lambda r: int(r['stop_sequence']))
 times = {}
 stop_routes = {}
 # Where each trip ends and when, which the departures leave out: [stop, arrival minute] by trip index, flat; -1 where
 # its last stop isn't one of ours. A run's page draws it to its end, and a route's day ends when its last bus gets in.
 ends = {}
-last_stop = {}   # trip id → its last stop (GTFS id), for the relay: a bus there is done with that trip
+last_stop = {}   # trip id → its last stop (GTFS id), for the relay: a bus there is done with that trip. Today's, where calendars differ
+_today = datetime.date.today()
+_on = {sv['id'] for sv in services if sv['days'][_today.weekday()] and sv['start'] <= _today.strftime('%Y%m%d') <= sv['end']}
+_on = {sid for sid in _on if [_today.strftime('%Y%m%d'), sid, 2] not in exceptions} | {sid for d, sid, k in exceptions if d == _today.strftime('%Y%m%d') and k == 1}
 for tid, rows in by_trip.items():
     t = trips[tid]
-    rows.sort(key=lambda r: int(r['stop_sequence']))
     ri = route_idx[t['route_id']]; hi = head(t); di = int(t.get('direction_id') or 0)
-    last_stop[re.sub(r'-\d+$', '', tid)] = rows[-1]['stop_id']
+    if t['service_id'] in _on or re.sub(r'-\d+$', '', tid) not in last_stop: last_stop[re.sub(r'-\d+$', '', tid)] = rows[-1]['stop_id']
     if rows[-1]['stop_id'] in stop_idx: ends[trip_index(tid)] = [stop_idx[rows[-1]['stop_id']], mins(rows[-1]['arrival_time'] or rows[-1]['departure_time'])]
     # Timepoints: the stops a route's timetable is kept to, where an early bus waits for its time. The same stops on
     # every trip of a route, so one list a route.

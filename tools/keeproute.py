@@ -77,10 +77,13 @@ for ri, r in lost:
         s = next(x for x in old['services'] if x['id'] == sv)
         add['calendar.txt'].append({'service_id': sv, **dict(zip(DAYS, s['days'])), 'start_date': s['start'], 'end_date': s['end']})
         calendar.add(sv)
-    missing = set()
+    missing, used = set(), set()
     for ti, cs in sorted(calls.items()):
         tid = old['trips'][ti]
         if tid in trip_ids: continue
+        # A name two calendars run differently: each its own trip, numbered as the feed's own are (G3_1838, G3_1838-3).
+        if tid in used: tid += f'-{900 + ti}'
+        used.add(tid)
         cs.sort(key=lambda c: (c[0], order.get(c[1], 10 ** 6)))
         end = old['ends'][2 * ti:2 * ti + 2]
         if end[0] >= 0: cs.append((end[1], end[0]))

@@ -1,6 +1,6 @@
 // Directions to a stop or a spot: from where the rider is, or from a stop they name. Each way there is one card: the walk
 // to the first stop, the bus, where to change, where to get off, in order, with when.
-import { D, stop, stopIndex, distance, tripStops, POOL, inPool, poolHours, nextAt, recent, timesOn, corridor, tripEnd, closedRoutes, agencyRuns, offDayWords, nearest, quietWords } from '../data.js';
+import { D, stop, stopIndex, distance, tripStops, tripNamed, POOL, inPool, poolHours, nextAt, recent, timesOn, corridor, tripEnd, closedRoutes, agencyRuns, offDayWords, nearest, quietWords } from '../data.js';
 import { rt, busOn, nextStopOf, isLoop } from '../rt.js';
 import { clockText, clock, relative, metres, fmtDay, dayName, now, dayFrom, isGone, minsTo } from '../time.js';
 import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo, sideWords } from '../ui.js';
@@ -663,7 +663,7 @@ function whereabouts(l) {
   let bus = on && on.bus, next = on ? on.next : undefined, before = 0;
   if (!bus && u && u.v) {
     bus = rt.buses.find(x => x.id === 'c:' + u.v) || null;
-    const pti = bus ? D.trips.indexOf(bus.trip) : -1;
+    const pti = bus ? (tripNamed(bus.trip) ?? -1) : -1;
     if (!bus) return '';
     if (pti < 0) return `Bus ${bus.label} · on its way`;
     const ps = tripStops(pti).map(x => x[1]), a = (next = nextStopOf(bus)) !== undefined ? ps.indexOf(next) : -1;
@@ -678,7 +678,7 @@ function whereabouts(l) {
   if (before + b - a === 0) return who + ' · at your stop';
   // The stops it calls at on the way, as its card lists them: not one Connect's notice closes to its route, which the
   // feed (knowing no detours) still predicts: Route 11's round 520 West 100 North (Macey's), closed on 16 Oct.
-  const ymd = now().ymd, prior = before ? tripStops(D.trips.indexOf(bus.trip)).map(x => x[1]).slice(-before) : [];
+  const ymd = now().ymd, prior = before ? tripStops((tripNamed(bus.trip) ?? -1)).map(x => x[1]).slice(-before) : [];
   const calls = [...prior.filter(si => !closedRoutes(si, ymd).has(bus.ri)), ...seq.slice(a, b).filter(si => !closedRoutes(si, ymd).has(l.r))];
   const n = calls.length, ns = stop(calls[0] ?? l.from);
   // Headed away from the stop and coming back to it (Route 2 out to the end of its line and round): its way there

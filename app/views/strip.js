@@ -6,7 +6,7 @@
 // where its day starts or ends somewhere else (the 16's, the Preston commuter's: the user's own notes on the mockup).
 // No key for the drawing itself: the hours, the route badges at the heads and the now line say it; only today's
 // dots, Live or Scheduled, drawn once above it (a second opinion: 'ring' in words was his end caps too).
-import { D, keptOn, servicesOn, tripStops, tripEnd, tripRoute, staysOn, familyKey, opOf, stop, liftHex, corridor, corridorKey, timed, agencyRuns, holidayOn } from '../data.js';
+import { D, keptOn, servicesOn, tripStops, tripNamed, tripEnd, tripRoute, staysOn, familyKey, opOf, stop, liftHex, corridor, corridorKey, timed, agencyRuns, holidayOn } from '../data.js';
 import { html, esc, badge, routeName, heardName } from '../ui.js';
 import { clockShort, clockText, isDue, isGone, dayFrom, dayName, fmtDay } from '../time.js';
 import { lightInks } from '../ink.js';
@@ -111,7 +111,7 @@ export function busesOn(ymd) {
 }
 
 /** Today's buses in the feed, by the timetable trip each is on. None on another day, or with the feed gone quiet. */
-const liveOn = today => !today || rtStale() ? new Map() : new Map(rt.buses.map(b => [D.trips.indexOf(b.trip), b]).filter(([ti]) => ti >= 0));
+const liveOn = today => !today || rtStale() ? new Map() : new Map(rt.buses.map(b => [(tripNamed(b.trip) ?? -1), b]).filter(([ti]) => ti >= 0));
 /** A bus out now, drawn as a little bus side on, its front to the right, round (X, ly) (Aaron, 14 Dec, of the day
  *  views' pills and on-time dot: 'make the little time pills and "on time" bullet for the bus just look like little
  *  buses'). On time, a row of windows; off its timetable, its minutes on its side where they'd be, its colour how far

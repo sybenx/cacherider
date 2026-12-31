@@ -2,7 +2,7 @@
 // (the tracker refuses browser requests; see worker/). Bus positions for the map,
 // and predicted times for every stop a trip is yet to reach, so a row can say
 // "Live · 3 min late" instead of "Scheduled". Polled while a live screen is open.
-import { D, A, waysAt, refreshSeen, setLive, distance, bearing, LIVE_URL, tripStops, tripEnd, tripRoute, staysOn, familyKey, timesOn, serviceSpan, nextTrip, prevTrip, busOf, closedRoutes, timed, keptOn } from './data.js';
+import { D, A, waysAt, refreshSeen, setLive, distance, bearing, LIVE_URL, tripStops, tripEnd, tripRoute, tripNamed, staysOn, familyKey, timesOn, serviceSpan, nextTrip, prevTrip, busOf, closedRoutes, timed, keptOn } from './data.js';
 import { now, dayDiff, clockText, dayFrom } from './time.js';
 
 export const RT_URL = LIVE_URL;
@@ -66,10 +66,11 @@ export const rtHasData = () => rt.at > 0;
 export function rtSeen() { return clockText(now(new Date(rt.at)).min); }
 
 // ---- the static side of each trip, indexed once: trip id → index, and index → route/headsign/direction
-let tripIdx = null, tripInfo = null;
+let tripIdx = null, tripInfo = null;   // tripIdx: by name, the day's own where two calendars run one differently (tripNamed)
 function index() {
   if (tripIdx || !D || !D.trips) return;
-  tripIdx = new Map(D.trips.map((id, i) => [id, i]));
+  const ids = new Set(D.trips);
+  tripIdx = { get: id => tripNamed(id), has: id => ids.has(id) };
   tripInfo = new Array(D.trips.length);
   for (const per of Object.values(D.times)) for (const rows of Object.values(per)) for (const t of rows) if (!tripInfo[t[4]]) tripInfo[t[4]] = { r: t[1], h: t[2], dir: t[3] };
 }
@@ -624,7 +625,7 @@ function inbound(u, id) {
  *  its 7:30 trip done but never marked off. The bus's place is the word then, not the feed's. */
 function lost(b, u) {
   if (!u.stops.length || u.stops[0][1] > 1) return false;
-  const ts = tripStops(D.trips.indexOf(b.trip));
+  const ts = tripStops(tripNamed(b.trip) ?? -1);
   return ts.length > 0 && toMin(Date.now() / 1000) > ts[ts.length - 1][0] + 2;
 }
 /** When a bus gets to its trip's last stop, in seconds: the feed's time; where the feed has lost the trip, from where

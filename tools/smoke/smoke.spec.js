@@ -1131,8 +1131,8 @@ test('a run whose bus should be out and isn\'t in the feed: its time stands, \'S
   await expect(page.locator('.unseen-q').filter({ visible: true }).first()).toBeVisible();
   feed = { t: t + 1, trips: {}, buses: [{ ...bus(pick.trip), ts: t + 1 }] };
   await page.reload();   // the clock held, the app's next ask of the relay is on opening
-  await expect.poll(() => page.evaluate(async p => { const { unseen } = await import('/app/rt.js'), { D } = await import('/app/data.js'), { now } = await import('/app/time.js');
-    const { rt } = await import('/app/rt.js'); return rt.buses.some(b => b.trip === p.trip) ? unseen({ trip: D.trips.indexOf(p.trip), r: 0, min: p.min, day: 0 }, now()) : null; }, pick), { timeout: 30000 }).toBe(false);
+  await expect.poll(() => page.evaluate(async p => { const { unseen } = await import('/app/rt.js'), { tripNamed } = await import('/app/data.js'), { now } = await import('/app/time.js');
+    const { rt } = await import('/app/rt.js'); return rt.buses.some(b => b.trip === p.trip) ? unseen({ trip: tripNamed(p.trip), r: 0, min: p.min, day: 0 }, now()) : null; }, pick), { timeout: 30000 }).toBe(false);
 });
 
 test('map: a bus wears its route\'s number, a grey one its arrow, two at one spot a +1', async ({ page }) => {
@@ -1503,6 +1503,35 @@ test('POOL ends with the buses on a day they end early', PHONE, async ({ page })
     await page.reload();
     await expect(page.locator('.nobus-pool').filter({ visible: true }).first()).toContainText(words);
   }
+});
+
+// One trip name run two ways by two calendars: New Year's Eve's last loops end at the Transit Center, the ordinary day's
+// of the same names go round again (31 Dec 2026: the 7:01 PM end was shown at 7:26, a lap on).
+test('a trip name two calendars run differently: each day its own stops and end, and the live feed\'s name read as the day\'s', async ({ page }) => {
+  await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
+  await page.route('**/data/cvtd.json', async r => {   // tomorrow a calendar of its own, one trip of the busiest cut short
+    const res = await r.fetch(), j = await res.json();
+    const ti = j.trips.length - 1, at = [];
+    for (const [si, per] of Object.entries(j.times)) for (const [sv, rows] of Object.entries(per)) for (const x of rows) if (x[4] === ti && !sv.includes('~')) at.push([x, si]);
+    at.sort((a, b) => a[0][0] - b[0][0]);
+    const [cut, end] = [at[0], at[1]];
+    j.services.push({ id: 'cut', days: [0, 0, 0, 0, 0, 0, 0], start: '20300101', end: '20300101', desc: 'cut' });
+    j.exceptions.push(['20300101', 'cut', 1]);
+    (j.times[cut[1]].cut ||= []).push([...cut[0].slice(0, 4), j.trips.length]);
+    j.trips.push(j.trips[ti]); j.ends.push(+end[1], end[0][0]);
+    await r.fulfill({ response: res, json: j });
+  });
+  await open(page);
+  const r = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), n = d.D.trips.length - 1, id = d.D.trips[n], ways = {}, mixed = [], late = [];
+    for (const [si, per] of Object.entries(d.D.times)) for (const [sv, rows] of Object.entries(per)) for (const x of rows) ((ways[x[4]] ||= {})[sv] ||= []).push(si + '@' + x[0]);
+    for (const [ti, by] of Object.entries(ways)) {
+      if (new Set(Object.values(by).map(l => l.sort().join())).size > 1) mixed.push(d.D.trips[ti]);
+      const e = d.tripEnd(+ti), st = d.tripStops(+ti); if (e && st[st.length - 1][0] > e.min) late.push(d.D.trips[ti]);
+    }
+    return { mixed, late, cut: d.tripNamed(id, '20300101') === n, other: d.tripNamed(id, '20300102') !== n, stops: d.tripStops(n).length, none: d.tripNamed('no such trip') };
+  });
+  expect(r).toEqual({ mixed: [], late: [], cut: true, other: true, stops: 1, none: undefined });
 });
 
 // An evening's half run over the road the whole runs drove: on a Saturday (1, 5, 7, 8) the timetable has it as the other
@@ -1917,7 +1946,7 @@ test('the Center: a bus two-thirds of a run down is held for its next run, which
  *  and its minute, ['Live · 5 min late', 920], ['Scheduled', 915]; ['gone'] or ['held'] for one that isn't coming. */
 const rowSays = (page, trip, stop, min) => page.evaluate(async ([trip, stop, min]) => {
   const d = await import('/app/data.js'), t = await import('/app/time.js'), ui = await import('/app/ui.js');
-  const ti = d.D.trips.indexOf(trip), row = d.timesOn(d.D.stopById[stop], t.now().ymd).find(x => x.trip === ti && x.min === min);
+  const ti = d.tripNamed(trip), row = d.timesOn(d.D.stopById[stop], t.now().ymd).find(x => x.trip === ti && x.min === min);
   const r = row && ui.lively({ ...row, day: 0 });
   return !r ? ['no row'] : r.gone ? [r.held !== undefined ? 'held' : 'gone'] : [r.live ? ui.liveWord(r) : 'Scheduled' + (r.onTime ? ' · on time' : ''), r.min];
 }, [trip, stop, min]);
@@ -2147,7 +2176,7 @@ test('the Center back from the background: a bus that left while the app was awa
   await expect(late).toHaveCount(0);
   // its row gone, as every list has it (time.js isGone), not leaving now 5 min late
   expect(await page.evaluate(async ([trip, stop, min]) => {
-    const d = await import('/app/data.js'), t = await import('/app/time.js'), ui = await import('/app/ui.js'), ti = d.D.trips.indexOf(trip);
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), ui = await import('/app/ui.js'), ti = d.tripNamed(trip);
     const row = d.timesOn(d.D.stopById[stop], t.now().ymd).find(x => x.trip === ti && x.min === min);
     return t.isGone(ui.lively({ ...row, day: 0 }), t.now());
   }, [run.id, run.pts[0][1], run.start])).toBe(true);
@@ -2354,7 +2383,7 @@ test('a route on an old timetable: no bus called early by it, and its card, rout
   const card = page.locator('#mapcard .buscard');
   await expect(card).toContainText('Its times are from an old timetable (21 Oct), so we can\'t tell if this bus is early or on time.');
   await expect(card).not.toContainText(/min early|min late|Left /);
-  const short = await page.evaluate(async id => { const d = await import('/app/data.js'); return d.D.routes[d.tripRoute(d.D.trips.indexOf(id)).r].short; }, pick.id);
+  const short = await page.evaluate(async id => { const d = await import('/app/data.js'); return d.D.routes[d.tripRoute(d.tripNamed(id)).r].short; }, pick.id);
   await go(page, '#/map/route/' + encodeURIComponent(short));
   await expect(page.locator('.rs-op').first()).toContainText('These times are from an old timetable (21 Oct) and may be off.');
   await go(page, '#/stop/' + pick.pts[pick.k2][1]);

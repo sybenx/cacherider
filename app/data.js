@@ -613,6 +613,19 @@ export function tripRoute(ti) {
   const m = metaOf(ti);
   return m ? { r: m.r, dir: m.d } : null;
 }
+/** The trip the live feed means by a name, as an index; undefined for one the timetable hasn't. Two calendars can run
+ *  one name differently (New Year's Eve's last loops end at the Transit Center, an ordinary day's go round again), and
+ *  the timetable has it once for each: the one that runs that day, else the first. */
+let named = null, namedOn = '';
+export function tripNamed(id, ymd = now().ymd) {
+  if (!named || namedOn !== ymd) {
+    const on = servicesOn(ymd), running = new Set();
+    for (const per of Object.values(D.times)) for (const sid in per) if (on.has(sid)) for (const t of per[sid]) running.add(t[4]);
+    named = new Map(); namedOn = ymd;
+    D.trips.forEach((x, i) => { if (!named.has(x) || (running.has(i) && !running.has(named.get(x)))) named.set(x, i); });
+  }
+  return named.get(id);
+}
 /** The trip a bus runs after this one today, by the timetable's blocks; undefined at the end of its day. */
 export function nextTrip(ti, ymd) {
   for (const sv of servicesOn(ymd)) { const n = D.next && D.next[sv] && D.next[sv][ti]; if (n !== undefined) return n; }
