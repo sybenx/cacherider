@@ -429,9 +429,17 @@ test('a bus off its timetable: the day view\'s red dot where it is and an empty 
   // to be able to see 15 1, 2, or 3'. A Route 15 bus staged 6 minutes late at noon on a weekday, when it runs three.
   let feed = null;
   await page.route(/^https:\/\/live\.cacherider\.com\/$/, r => feed && feed.buses ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(feed) }) : r.abort());
-  const d = new Date(); do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6); d.setHours(12, 0, 0, 0);   // a weekday: on a Saturday the 15's one bus, and no number to give
-  await page.clock.setFixedTime(d);
-  await open(page, '#/map/route/15');
+  // A weekday with buses: on a Saturday the 15's one bus, and no number to give; a holiday sent it on to one (31 Dec 2026).
+  await open(page);
+  const ymd = await page.evaluate(async () => {
+    const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
+    for (let k = 1; k < 15; k++) { const x = t.dayFrom(c.ymd, k); if (x.dow > 0 && x.dow < 6 && d.agencyRuns(x.ymd)) return x.ymd; }
+    return null;
+  });
+  expect(ymd, 'a weekday with buses in the two weeks ahead').not.toBeNull();
+  await page.clock.setFixedTime(new Date(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8), 12, 0, 0));
+  await page.reload();
+  await go(page, '#/map/route/15');
   feed = {};
   const pick = await onBusDay(page, () => stageBus(page, feed, { route: '15', late: 6 }));
   expect(pick, 'a Route 15 bus out at noon').not.toBeNull();
@@ -630,14 +638,17 @@ test('days without buses: a line on a stop\'s page, a route\'s and the Center\'s
   const pick = await page.evaluate(async () => {
     const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
     const off = d.daysOff(c.ymd, 365);
-    if (!off.length) return null;
-    let k = 3; while (k < 7 && !d.agencyRuns(t.dayFrom(off[0].ymd, -k).ymd)) k++;
+    // The first with a running day three to six before it, today or later (on New Year's Eve the timetable had begun that
+    // day, and had nothing three days before New Year's), and no other day off between.
+    let k = 0;
+    const next = off.find((o, i) => { for (k = 3; k < 7; k++) { const f = t.dayFrom(o.ymd, -k).ymd; if (f >= c.ymd && d.agencyRuns(f)) return !(i && off[i - 1].ymd > f); } return false; });
+    if (!next) return null;
     // Well before one, on a day the timetable covers (today or later), with no other day off in the week after it:
     // twelve days before New Year's is five before Christmas, which the line rightly names.
     const later = off.find(o => { const f = t.dayFrom(o.ymd, -12).ymd; return f >= c.ymd && !off.some(p => p.ymd >= f && p.ymd <= t.dayFrom(f, 8).ymd); });
-    const near = t.dayFrom(off[0].ymd, -k).ymd, far = later ? t.dayFrom(later.ymd, -12).ymd : null;
+    const near = t.dayFrom(next.ymd, -k).ymd, far = later ? t.dayFrom(later.ymd, -12).ymd : null;
     const s = d.D.stops.find(s => !s.hub && s.routes.length && d.timesOn(d.D.stopById[s.id], near).length);
-    return { day: t.fmtDay(off[0].ymd), name: off[0].name, near, far, stop: s.id, route: d.D.routes[s.routes[0]].short, count: d.daysOff(near, 365).length };
+    return { day: t.fmtDay(next.ymd), name: next.name, near, far, stop: s.id, route: d.D.routes[s.routes[0]].short, count: d.daysOff(near, 365).length };
   });
   test.skip(!pick, 'the timetable has no day off in the year ahead');
   const at = ymd => new Date(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8), 12, 0, 0);
@@ -668,7 +679,8 @@ test('a day buses end early is at the top of home ahead, and on the day beside a
   const pick = await page.evaluate(async () => {
     const d = await import('/app/data.js'), t = await import('/app/time.js'), c = t.now();
     // with no other in the eleven days before it, whose box would be up then (New Year's Eve's days before are Christmas's)
-    const eve = Object.keys(d.D.short || {}).sort().find((y, i, all) => y >= c.ymd && !(i && all[i - 1] >= t.dayFrom(y, -11).ymd));
+    // and the day before it one with buses, today or later: a timetable that began on the eve itself has none (31 Dec 2026)
+    const eve = Object.keys(d.D.short || {}).sort().find((y, i, all) => t.dayFrom(y, -1).ymd >= c.ymd && d.agencyRuns(t.dayFrom(y, -1).ymd) && !(i && all[i - 1] >= t.dayFrom(y, -11).ymd));
     return eve && { eve, name: d.D.short[eve].name, off: d.holidayOn(t.dayFrom(eve, 1).ymd), days: [-11, -1, 0, 1].map(k => t.dayFrom(eve, k).ymd) };
   });
   test.skip(!pick, 'the timetable has no short day ahead');
@@ -4074,8 +4086,9 @@ test('Transit Center: the board, a row to its bus or its route, the Center on th
   // a row: its bus on the map where there's one out, else its route picked, its next few and its day from here
   const row = page.locator('a.tcl-row').filter({ visible: true }).first();
   if (await row.count()) {
-    // (which it is can change with the feed between a look and a tap: a bus come into it)
-    await row.click();
+    // (which it is can change with the feed between a look and a tap: a bus come into it). By its badge: the row's middle
+    // can be its bus's own button, which lights the bus and stays here (a late 15 standing in, 31 Dec 2026)
+    await row.locator('.badge').first().click();
     await expect(page).toHaveURL(/#\/(map\/bus|hub)\/.+/);
     if (/#\/hub\//.test(page.url())) {
       await expect(page.locator('.tc-pick')).toBeVisible();

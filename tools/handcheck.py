@@ -56,9 +56,10 @@ for f in H.get('hand_routes', []):
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
             print(f'{name}: holidays page unreachable ({e}); not checked')
     # This year's holidays, and from December next year's: without them its bus runs on days it doesn't.
+    # New Year's Day alone isn't a year's: it goes in ahead of the rest, before the operator has posted them.
     today = datetime.date.today()
     for y in [today.year] + ([today.year + 1] if today.month == 12 else []):
-        if not any(d.startswith(str(y)) for d in hr.get('holidays', [])): say(f'{name}: no {y} holidays in {f} yet')
+        if not any(d.startswith(str(y)) and d[4:] != '0101' for d in hr.get('holidays', [])): say(f"{name}: {y}'s holidays not in {f} yet")
 
 if notes and os.environ.get('GITHUB_ENV'):
     # After any note an earlier step left (a route kept on its last trips, tools/keeproute.py), not over it.

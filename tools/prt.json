@@ -23,8 +23,8 @@
     "dirs": ["Northbound", "Southbound"]
   },
   "days": [1, 1, 1, 1, 1, 0, 0],
-  "_holidays": "No service: PRT's holidays as its holiday page lists them (Veterans Day 'no rural services'). Christmas Eve and New Year's Eve end by 5 PM, after this bus. 2027's not posted yet: add them when the page has them (tools/handcheck.py says when it changes).",
-  "holidays": ["20260101", "20260119", "20260216", "20260525", "20260619", "20260703", "20260907", "20261111", "20261126", "20261127", "20261225"],
+  "_holidays": "No service: PRT's holidays as its holiday page lists them (Veterans Day 'no rural services'). Christmas Eve and New Year's Eve end by 5 PM, after this bus. 2027's not posted yet: New Year's Day put in as 2026's was, not confirmed; add the rest when the page has them (tools/handcheck.py says when it changes).",
+  "holidays": ["20260101", "20260119", "20260216", "20260525", "20260619", "20260703", "20260907", "20261111", "20261126", "20261127", "20261225", "20270101"],
   "_trips": "Each trip's stops in order, the timetable's time at each (24-hour), its place as the PDF names it. Not marked timepoints (\"timepoint\": true on a stop would): whether its bus waits for its minute, PRT doesn't say. Franklin southbound is 1620 (185 South State, the west side of the road, where Route 16 stops southbound), though the PDF gives 170 S State St both ways.",
   "trips": [
     {
