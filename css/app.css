@@ -173,10 +173,10 @@ svg { display: block; flex: none; }
 .eyebrow { font-size: var(--tag-size); font-weight: 500; letter-spacing: calc(.12em * var(--tag-k)); text-transform: var(--tag-case); color: var(--color-accent-700); }
 .section { display: flex; align-items: center; gap: 8px; padding: 16px 16px 8px; font-family: var(--font-heading); font-weight: 600; font-size: var(--sec-size); letter-spacing: var(--sec-track); text-transform: uppercase; color: var(--cr-muted); }
 .section.between { justify-content: space-between; align-items: baseline; padding: 14px 16px 10px; }
+/* the way to a place found, first under its name (find.js wayTo) */
+.row.wayto { color: var(--color-accent-700); min-height: 48px; }
+.row.wayto .name { color: inherit; font-weight: 600; }
 .section .note { font-family: var(--font-body); font-weight: 400; font-size: 0.8125rem; letter-spacing: 0; text-transform: none; }
-/* a place's heading as the start of a journey: the whole line taps, the note says what the tap does */
-a.section.pick { color: var(--color-text); text-decoration: none; min-height: 48px; align-items: center; }
-a.section.pick > .note { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--color-accent); font-weight: 500; white-space: nowrap; }
 .sched { display: inline-flex; align-items: center; gap: 4px; font-size: var(--tag-size); font-weight: 500; letter-spacing: calc(.12em * var(--tag-k)); text-transform: var(--tag-case); color: var(--cr-muted); white-space: nowrap; }
 /* A run whose bus should be out and isn't in the feed (rt.js unseen): its time stands, with a doubt. */
 .sched.unseen { color: var(--warn-ink); }
@@ -227,6 +227,8 @@ a.section.pick > .note { display: inline-flex; align-items: center; gap: 2px; fl
 .gw-row > .btn .gw-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gowhen-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gowhen-pick[hidden] { display: none; }
+/* a new time being picked: the answer to the old one stands back till Set (it read as the new one's) */
+.gowhen:has(.gowhen-pick:not([hidden])) ~ :is(.callout, .dayhead, .jsum, .walkall), .gohead:has(.gowhen-pick:not([hidden])) ~ .journeysheet { opacity: .25; }
 .gowhen-pick .input { width: auto; flex: 1 1 140px; min-height: 44px; }
 .badges { display: flex; gap: 4px; flex-wrap: wrap; }
 .badges.wide { gap: 6px; }
@@ -817,7 +819,6 @@ a.row:hover, .row.tap:hover { background: var(--cr-hover); }
 .leg .mid .sub b { color: var(--color-text); font-weight: 600; }
 .leg .mid .sub .livetag { margin-left: 6px; }
 .leg.change .mid .name { font-size: 0.9062rem; }
-.pickfrom { padding-top: 12px; }
 
 /* ---- the landing: the watchface on the phone ---- */
 .land { min-height: 100%; display: flex; flex-direction: column; }
@@ -1415,22 +1416,28 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 .whenrow .seg button { min-height: 40px; }
 .whenrow .btn { min-height: 40px; gap: 6px; }
 .fromacts { margin: 0; }
+.fromacts:has(> .startpick) { width: 100%; }
+.fromacts > .startpick { flex: 1; min-width: 0; }
 .startpick { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 6px; }
 .pickhead { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .pickhead .pick-swap { min-height: 40px; padding: 0 10px; gap: 6px; color: var(--color-accent-700); }
 .pickhead h2 { font-family: var(--font-heading); font-weight: 600; font-size: 1.75rem; line-height: 1; margin: 0; }
 #side > .startpick, .gohead > .startpick { padding: 0 16px 16px; }
-.sp-search { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 1px solid var(--cr-line); background: var(--cr-hover); color: var(--cr-muted); text-decoration: none; font-size: 0.9375rem; }
 .sp-main { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; background: var(--color-accent); color: #fff; cursor: pointer; }
 .sp-main .col, .sp-row .col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sp-main b { font-family: var(--font-heading); font-weight: 600; font-size: 1.125rem; letter-spacing: .01em; }
 .sp-main .sub { font-size: 0.8125rem; opacity: .85; }
 .sp-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px; border: 1px solid var(--cr-line); color: inherit; text-decoration: none; }
 .sp-row + .sp-row { margin-top: -9px; border-top: 0; }
+.sp-ways, .sp-found { display: flex; flex-direction: column; gap: 8px; }
+.sp-ways[hidden], .sp-found:empty { display: none; }
+.sp-none { display: flex; flex-direction: column; gap: 2px; padding: 10px 2px; }
+.sp-none .sub, .sp-more { font-size: 0.8125rem; color: var(--cr-muted); }
 .sp-row > svg { flex: none; color: var(--color-accent-700); }
 .sp-row b { font-weight: 600; font-size: 0.9688rem; }
 .sp-row .sub { font-size: 0.8125rem; color: var(--cr-muted); }
 .sp-row .sub .badge, .sp-row .sub .uchip { vertical-align: -3px; }
+.sp-row .sub .badge { min-width: 20px; height: 18px; padding: 0 4px; border-radius: 4px; font-size: 0.75rem; }
 .sp-sec { padding: 10px 0 2px; font-family: var(--font-heading); font-weight: 600; font-size: 0.75rem; letter-spacing: var(--sec-track); text-transform: uppercase; color: var(--cr-muted); }
 .jsum { gap: 2px; }
 .jsum .eyebrow { color: var(--color-accent-700); }
@@ -1459,6 +1466,7 @@ a.busrow > svg { color: var(--color-accent-700); flex: none; }
 .tl-b .sub.addr { margin-top: -2px; display: block; }
 .tl-b .sub b { color: var(--color-text); font-weight: 600; }
 .tl-b .sub a { color: inherit; }
+.tl-stop { color: inherit; text-decoration: underline; text-decoration-color: var(--cr-line); text-underline-offset: 3px; }
 .tl-bus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 2px; font-weight: 500; }
 .tl-bus .livetag { margin-left: 2px; }
 .tl-b .missed { color: var(--cr-late); }

@@ -235,7 +235,7 @@ export function thereAt(t) {
   return raw(a ? `<span class="there"> · there <span${a.live ? ' class="est"' : ''}>${esc(clock(a.min).h)}</span></span>` : '');
 }
 /** The stop's next bus: its road's last run from here today, 'Last 8:14 PM', where that run isn't this one (its own tag
- *  says so) and isn't cancelled; where the last goes only part way, the last whole one's, 'Last all the way round 8:06
+ *  says so) and isn't cancelled; where the last goes only part way, the last whole one's, 'Last full loop 8:06
  *  PM'. Not another operator's (the Preston commuter's would read as the road's), nor a later day's. '' for none. */
 export function lastLine(t) {
   if (t.day !== 0 || t.cancelled || opOf(t.r) || lastRun(t)) return '';

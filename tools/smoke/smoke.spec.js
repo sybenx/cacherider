@@ -4250,7 +4250,7 @@ test('directions: each way in, a plan, no way, from only', PHONE, async ({ page 
   await go(page, '#/go/' + id);
   await expect(page.getByText(/A spot on the map/).first()).toBeVisible();
   await go(page, '#/go/-/at/41.73790,-111.83457/Main%20St');
-  await expect(page.getByText(/To a spot on the map/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /A spot on the map/ })).toBeVisible();
   await go(page, '#/map/to/@41.73790,-111.83457:Main%20St');
   await expect(page.getByText(/Tap where you're going/)).toBeVisible();
   await go(page, '#/map/from/' + id);
@@ -4260,6 +4260,50 @@ test('directions: each way in, a plan, no way, from only', PHONE, async ({ page 
     await go(page, h);
     await expect(page.getByText(/Leave now|Leave at|No bus|walk/i).filter({ visible: true }).first()).toBeVisible();
   }
+});
+
+test('directions from a search: the place, Directions, where from typed right there', PHONE, async ({ page }) => {
+  // Seven walks of getting directions, 2026-12-30: 'Where to?' typed gave the stops beside the place and no way there,
+  // and 'Stop, place or address' was a link that lost the first letters.
+  await open(page);
+  await page.locator('#search input').click();   // home's box opens the search page, its own box the one typed in
+  await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/search/);
+  await expect(page.locator('#search input')).toBeFocused();
+  await page.locator('#search input').fill("Macey's");
+  // The shop before the stops named for it: its 's was read as south, a street, and three stops came first.
+  await expect(page.locator('a.wayto, a.stoprow').filter({ visible: true }).first()).toHaveClass(/wayto/);
+  await page.locator('a.wayto').first().click();
+  await expect(page.locator('.pickhead h2')).toHaveText('Where from?');
+  const box = page.locator('.sp-find input').filter({ visible: true });
+  await box.fill('220 South 100 East Hyrum');
+  const found = page.locator('.sp-found a').filter({ visible: true });
+  await expect(found.first()).toContainText('220 South 100 East');
+  await expect(found.first()).toContainText('Hyrum');   // the town typed, not Logan's of the same number
+  await expect(page.locator('.sp-ways')).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event('hashchange')));   // redrawn under it: what's typed stays
+  await expect(box).toHaveValue('220 South 100 East Hyrum');
+  await expect(found.first()).toBeVisible();
+  await found.first().click();
+  await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toMatch(/^#\/go\/@.*Macey's\/at\/.*220 South 100 East, Hyrum/);
+});
+
+test('the last way there is the last: none leaving later still gets there that day', async ({ page }) => {
+  await open(page);
+  // The day's last by arriving at its end, against leaving a minute after it: none left the same day (was 19 minutes short).
+  const bad = await page.evaluate(async () => {
+    const { journeys } = await import('/app/plan.js'), { agencyRuns } = await import('/app/data.js'), { now, dayFrom } = await import('/app/time.js');
+    let d = 1; while (!agencyRuns(dayFrom(now().ymd, d).ymd)) d++;
+    const { ymd, dow } = dayFrom(now().ymd, d), c = { ymd, dow, min: 0, sec: 0 };
+    const P = { usu: { lat: 41.7452, lon: -111.813, label: 'USU' }, smith: { lat: 41.8395, lon: -111.8325, label: 'Smithfield' }, hyrum: { lat: 41.6345, lon: -111.8565, label: 'Hyrum' }, macey: { lat: 41.703, lon: -111.835, label: 'Macey' } }, out = [];
+    for (const a in P) for (const b in P) if (a !== b) {
+      const L = journeys(P[a], P[b], c, 1, null, false, 48 * 60 - 1), leave = Math.max(...((L && L.plans) || []).filter(p => !p.day).map(p => p.leave));
+      if (!isFinite(leave)) { out.push(a + ' to ' + b + ': none'); continue; }
+      const after = ((journeys(P[a], P[b], { ...c, min: leave + 1 }, 1, null, false) || {}).plans || []).filter(p => !p.day);
+      if (after.length) out.push(a + ' to ' + b + ' ' + leave + ' < ' + after[0].leave);
+    }
+    return out;
+  });
+  expect(bad).toEqual([]);
 });
 
 test('directions up: a tap on the map changes nothing, a long press or right click asks which end', async ({ page }) => {
@@ -4636,7 +4680,7 @@ test('settings: the alerts first; more than two in one row, open when come to fr
   await go(page, '#/');
   await go(page, '#/about/alerts');
   await expect(page.locator('.alertrow').first()).toBeInViewport();
-  await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('heading', { name: 'Service alerts' })).toBeInViewport({ ratio: 1 });
 });
 
 test('no service alerts: home and the Transit Center say so where the detours go, a tap from the alerts; never before the relay has answered, nor with one up', async ({ page }) => {
@@ -4652,7 +4696,7 @@ test('no service alerts: home and the Transit Center say so where the detours go
   await none.locator('a').click();
   await expect(page).toHaveURL(/#\/about\/alerts$/);
   await expect(page.locator('#alerts')).toBeInViewport();
-  await expect(page.getByRole('heading', { name: 'Settings & about' })).toBeInViewport({ ratio: 1 });   // where they are, over them: it opened partway down, no title in view
+  await expect(page.getByRole('heading', { name: 'Service alerts' })).toBeInViewport({ ratio: 1 });   // where they are, over them: it opened partway down, no title in view
   await expect(page.getByText('Nothing from Connect right now')).toBeVisible();
   // The relay not reached: the file alone can be behind it, so nothing's said.
   up = false;

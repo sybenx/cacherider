@@ -3,7 +3,8 @@
 import { D, stop, stopIndex, distance, tripStops, POOL, inPool, poolHours, nextAt, recent, timesOn, corridor, tripEnd, closedRoutes, agencyRuns, offDayWords, nearest, quietWords } from '../data.js';
 import { rt, busOn, nextStopOf, isLoop } from '../rt.js';
 import { clockText, clock, relative, metres, fmtDay, dayName, now, dayFrom, isGone, minsTo } from '../time.js';
-import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo } from '../ui.js';
+import { html, icon, badge, time, headsign, liveMark, liveWord, corners, stopTitle, heardName, replaceTo, sideWords } from '../ui.js';
+import { pickList } from './find.js';
 import { journeys } from '../plan.js';
 import { walkHref } from '../pointer.js';
 import { spotOf, spotKey, atPath, walkMins, CORNERS, steepBy, townState, whereabouts as roughly } from '../geo.js';
@@ -49,11 +50,10 @@ function fromOnly(at) {
   const parts = [html`<div class="backbar"><a class="btn btn-ghost" href="#/map/${path}" onclick="if(history.state&&history.state.prev){history.back();return false}">${icon('back', 22)}Back</a></div>`];
   parts.push(html`<div class="head tight"><span class="eyebrow">Directions by bus</span><h1>From ${name}</h1></div>`);
   // And back the other way: to it, the start still to choose.
-  parts.push(html`<div class="head tight pickhead"><h2>Where to?</h2><a class="btn btn-ghost pick-swap" href="#/go/${key}">${icon('swap', 18)}Swap</a></div>`);
-  parts.push(html`<div class="ask"><button class="btn btn-primary btn-lg blueprint" id="go-home" type="button" data-from="${path}">${corners()}${icon('near', 20)}To where I am</button>
-    <a class="btn btn-secondary btn-lg btn-block" href="#/map/to/${key}">${icon('map', 20)}To a spot on the map</a>
-    <a class="btn btn-secondary btn-lg btn-block" href="#/search?from=${encodeURIComponent(key)}">To a stop, place or address</a>
-    ${hubBay ? html`<a class="btn btn-secondary btn-lg btn-block" href="#/go/${hubBay}/${path}">To the ${D.hub.name}</a>` : ''}</div>`);
+  parts.push(html`<div class="head tight pickhead"><h2>Where to?</h2><a class="btn btn-ghost pick-swap" href="#/go/${key}${timeTail()}">${icon('swap', 18)}Swap</a></div>`);
+  parts.push(endPicker({ from: key }, html`<button type="button" class="sp-main blueprint" id="go-home" data-from="${path}">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b></span></button>
+    ${hubBay ? html`<a class="sp-row" href="#/go/${hubBay}/${path}">${icon('hub', 22)}<span class="col"><b>${D.hub.name}</b></span></a>` : ''}
+    <a class="sp-row" href="#/map/to/${key}${timeTail()}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>`));
   return { html: parts.join(''), mount, title: 'Directions' };
 }
 
@@ -76,7 +76,6 @@ const fromNameOf = ({ at, fromSi }) => at ? spotName(at) : fromSi !== undefined 
  *  them. From, tapped, opens the start picker under the pair (once there's a start; without one the picker is the page). */
 function headOf(to, e, at, t, clockNow = now()) {
   const { spot, d, name, fromSi, origin, dest } = e;
-  const key = encodeURIComponent(to);   // the destination in the search's address
   const geo = app.geo;
   const back = spot ? `#/map/at/${d.lat.toFixed(5)},${d.lon.toFixed(5)}/${encodeURIComponent(d.label)}` : `#/stop/${d.id}`;
   const chosen = !!at || fromSi !== undefined;
@@ -89,25 +88,38 @@ function headOf(to, e, at, t, clockNow = now()) {
   // The other way round: from where this goes to, to where it starts (where you are, as the spot the phone has).
   const toKey = at ? spotKey(at.lat, at.lon, at.label) : fromSi !== undefined ? stop(fromSi).id : geo ? spotKey(geo.lat, geo.lon, 'where you are') : null;
   const fromPath = spot ? atPath({ lat: d.lat, lon: d.lon, label: d.label || name }) : d.id;
-  const swap = toKey ? html`<a class="pr-swap" href="#/go/${toKey}/${fromPath}" aria-label="Swap from and to">${icon('swap', 20)}</a>` : '';
+  const swap = toKey ? html`<a class="pr-swap" href="#/go/${toKey}/${fromPath}${timeTail()}" aria-label="Swap from and to">${icon('swap', 20)}</a>` : '';
   const from = origin ? {
     pair: html`<div class="pair"><div class="pr"><span class="pr-k">From</span><button type="button" class="pr-v" id="go-from" aria-expanded="${fromOpen ? 'true' : 'false'}">${icon(at ? 'pin' : fromSi !== undefined ? 'stops' : 'near', 16)}<span>${fromName}</span>${icon('down', 14)}</button></div>
       <div class="pr"><span class="pr-k">To</span><span class="pr-v">${icon(spot ? 'pin' : 'stops', 16)}<span>${name}</span></span></div>${swap}</div>`,
     // The picker only once it's opened (mount redraws the page for it): built on every redraw, hidden, it planned the
     // way from the Center each minute and each feed, for nothing.
-    picker: fromOpen ? html`<div class="fromacts">${startPicker(to, e, key, hubBay, clockNow)}</div>` : html`<div class="fromacts" hidden></div>`,
+    picker: fromOpen ? html`<div class="fromacts">${startPicker(to, e, hubBay, clockNow)}</div>` : html`<div class="fromacts" hidden></div>`,
     save: tripSave(to, fromSi !== undefined ? stop(fromSi).id : at ? atPath(at) : geo ? hereEnd(geo) : null),
   } : null;
-  return { parts, key, hubBay, from };
+  return { parts, hubBay, from };
 }
+/** One end of a journey, picked: a box to type a stop, a place or an address in, what it finds in place of the other ways
+ *  of saying it (`ways`) while there's a word in it. The box is here, not a link to the search page dressed as one: the
+ *  page changed under the first letters and they were lost (four of seven testers, 2026-12-30). What's typed is kept
+ *  through the page's redraws, and gone with the page, as the start's choices are. `pick`: { to } where they're going, or { from } where they start. */
+let endQ = '', endOn = location.hash.split('?')[0];
+window.addEventListener('hashchange', () => { const p = location.hash.split('?')[0]; if (p !== endOn) { endOn = p; endQ = ''; fromOpen = false; } });   // before main.js's own, which draws the page
+function endPicker(pick, ways) {
+  return html`<div class="startpick"><form class="search sp-find" role="search" data-end="${pick.to ? 'to' : 'from'}" data-key="${pick.to || pick.from}"><input class="input" type="search" placeholder="Stop, place or address" value="${endQ}" autocomplete="off" aria-label="${pick.to ? 'Where from' : 'Where to'}: a stop, a place or an address"><span class="lead">${icon('search', 22)}</span></form>
+    <div class="sp-found">${endQ ? html.raw(pickList(endQ, pick, timeTail())) : ''}</div>
+    <div class="sp-ways"${endQ ? ' hidden' : ''}>${ways}</div></div>`;
+}
+/** The time picked, for a link that changes an end: it stays the time asked about. */
+const timeTail = () => { const t = new URLSearchParams(location.hash.split('?')[1] || '').get('t'); return t ? '?t=' + t : ''; };
 /** The start, picked: search for a stop, place or address; where I am, the one main action; then the Transit Center
  *  (with the way from it, worked out), a spot on the map, and the places this phone knows (saved, and stops opened
  *  lately), each a row. The destination itself is never offered. */
-function startPicker(to, e, key, hubBay, clockNow) {
+function startPicker(to, e, hubBay, clockNow) {
   const { d, spot, dest } = e;
   const hubSi = D.hub.bays[0] ? D.hub.bays[0].stop : undefined;
   let hubPreview = '';
-  if (hubSi !== undefined && !(d && d.hub)) {
+  if (hubSi !== undefined && !(d && d.hub) && !timeTail()) {   // for now: not said over a time picked
     try {
       const f = journeys({ si: hubSi }, dest, clockNow, 2, null, true), p = f && f.plans && f.plans[0];
       if (f && f.walk !== undefined) hubPreview = f.walk ? `A ${walked(f.walk)} walk` : '';
@@ -120,12 +132,11 @@ function startPicker(to, e, key, hubBay, clockNow) {
   const isDest = p => spot ? Math.abs(p.lat - d.lat) < 1e-4 && Math.abs(p.lon - d.lon) < 1e-4 : false;
   const saved = myPlaces().filter(p => !isDest(p)).slice(0, 4);
   const lately = recent().filter(id => !(d && d.id === id)).map(id => stopIndex(id)).filter(si => si !== undefined && si !== dest && !stop(si).hub).slice(0, 3);   // the Center has its own row
-  return html`<div class="startpick">
-    <a class="sp-search" href="#/search?for=${key}">${icon('search', 20)}<span>Stop, place or address</span></a>
-    <button type="button" class="sp-main blueprint" id="go-near">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b></span></button>
-    ${hubBay && !(d && d.hub) ? html`<a class="sp-row" href="#/go/${to}/${hubBay}">${icon('hub', 22)}<span class="col"><b>${D.hub.name}</b><span class="sub">${hubPreview || 'Every route starts here'}</span></span></a>` : ''}
-    <a class="sp-row" href="#/map/from/${to}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>
-    ${saved.length || lately.length ? html`<div class="sp-sec">Saved and recent</div>${saved.map(p => html`<a class="sp-row" href="#/go/${to}/${atPath(p)}">${icon('star', 22)}<span class="col"><b>${spotName(p)}</b></span></a>`)}${lately.map(si => html`<a class="sp-row" href="#/go/${to}/${stop(si).id}">${icon('history', 22)}<span class="col"><b>${stop(si).hub ? D.hub.name : stopTitle(si)}</b></span></a>`)}` : ''}</div>`;
+  const tail = timeTail();
+  return endPicker({ to }, html`<button type="button" class="sp-main blueprint" id="go-near">${corners()}${icon('near', 22)}<span class="col"><b>Where I am</b></span></button>
+    ${hubBay && !(d && d.hub) ? html`<a class="sp-row" href="#/go/${to}/${hubBay}${tail}">${icon('hub', 22)}<span class="col"><b>${D.hub.name}</b><span class="sub">${hubPreview || 'Every route starts here'}</span></span></a>` : ''}
+    <a class="sp-row" href="#/map/from/${to}${timeTail()}">${icon('map', 22)}<span class="col"><b>A spot on the map</b><span class="sub">Drop a pin</span></span></a>
+    ${saved.length || lately.length ? html`<div class="sp-sec">Saved and recent</div>${saved.map(p => html`<a class="sp-row" href="#/go/${to}/${atPath(p)}${tail}">${icon('star', 22)}<span class="col"><b>${spotName(p)}</b></span></a>`)}${lately.map(si => html`<a class="sp-row" href="#/go/${to}/${stop(si).id}${tail}">${icon('history', 22)}<span class="col"><b>${stop(si).hub ? D.hub.name : stopTitle(si)}</b></span></a>`)}` : ''}`);
 }
 
 /** What a shared link to these directions opens: the address as it is, but the way picked only from a start picked
@@ -184,8 +195,20 @@ function shuttleNote(o, d, c, sh, plans = []) {
     : html`<a class="sa-row" href="#/usu/${U.stops[x.a].id}">${chip(x.ri, 24)}<div class="col"><b>The ${U.name} also goes there</b>
     <span class="sub">${U.routes[x.ri].name}: ${how(x)}. ${hrs(x.ri)}. Its times show here while its buses are out.</span></div>${icon('fwd', 18)}</a>`)}</div>`;
 }
+/** 'Get off at Macey\'s', and 'Get off across from the hospital', a stop named for what it's across from. */
+const getOff = w => /^across from /i.test(w) ? 'Get off a' + w.slice(1) : 'Get off at ' + w;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const tooLate = c => html`<div class="callout">${icon('info', 20)}<div><b>No bus gets there by ${clockText(c.min)}</b><div class="sub">The first way there:</div></div></div>`;
+/** Leaving at a time picked, and no way there after it that day: said of the day asked about ('Thursday 31 Dec · nothing
+ *  more that day' stood over Thursday's own way, asked of Wednesday night), with what the rider needs to know next, the
+ *  last way there is, a tap to it. */
+function noneAfter(e, fixed, plans, clockNow) {
+  if (!fixed || fixed.by || !plans.length || !plans[0].day) return '';
+  const day = dayWord(fixed.ymd), runs = agencyRuns(fixed.ymd), L = runs ? lastWay(e, fixed.ymd, planNetBy()) : null;   // the shuttle too, by its hours
+  const gone = !!L && fixed.ymd === clockNow.ymd && L.leave <= clockNow.min;
+  const last = !L || L.leave >= fixed.min ? '' : gone ? html`The last way there left at ${clockText(L.leave)}. ` : html`<a href="${hashWith(L.ymd + '-' + String(Math.floor(L.leave / 60)).padStart(2, '0') + String(L.leave % 60).padStart(2, '0'))}">The last way there: leave by ${clockText(L.leave)}</a><br>`;
+  return html`<div class="callout">${icon('info', 20)}<div><b>${runs ? `No bus there after ${clockText(fixed.min)} ${day}` : `No buses ${day}`}</b><div class="sub">${last}The next way there:</div></div></div>`;
+}
 const liveFor = (c, clockNow) => !c || (c.ymd === clockNow.ymd && c.min - clockNow.min <= 90);
 const hashWith = t => location.hash.split('?')[0] + (t ? '?t=' + t : '');
 const dayWord = ymd => { const today = now().ymd; return ymd === today ? 'today' : ymd === dayFrom(today, 1).ymd ? 'tomorrow' : dayName(ymd); };
@@ -211,12 +234,12 @@ export function render({ to, from, at, plan, t }, clockNow) {
   if (to === '-' && at) return fromOnly(at);
   const e = ends({ to, from, at }), { spot, dest, d, name, origin } = e;
   if (dest === undefined) return { html: html`<div class="backbar"><a class="btn btn-ghost" href="#/">${icon('back', 22)}Stops</a></div><div class="empty"><h2>No such stop</h2></div>`, title: 'Directions' };
-  const { parts, key, hubBay, from: fromCtl } = headOf(to, e, at, t, clockNow);
+  const { parts, hubBay, from: fromCtl } = headOf(to, e, at, t, clockNow);
   if (!origin) {
     // Swap here too, as between From and To once there's a start: the stop page's one Directions button comes here, and
     // this is its way to start from the stop instead (it had a From here button of its own).
     const here = spot ? atPath({ lat: d.lat, lon: d.lon, label: d.label || name }) : atPath({ lat: d.lat, lon: d.lon, label: d.hub ? D.hub.name : stopTitle(dest) });
-    parts.push(html`<div class="head tight pickhead"><h2>Where from?</h2><a class="btn btn-ghost pick-swap" href="#/go/-/${here}">${icon('swap', 18)}Swap</a></div>`, startPicker(to, e, key, hubBay, clockNow));
+    parts.push(html`<div class="head tight pickhead"><h2>Where from?</h2><a class="btn btn-ghost pick-swap" href="#/go/-/${here}${timeTail()}">${icon('swap', 18)}Swap</a></div>`, startPicker(to, e, hubBay, clockNow));
     return { html: parts.join(''), mount, title: 'Directions' };
   }
 
@@ -225,16 +248,20 @@ export function render({ to, from, at, plan, t }, clockNow) {
   const { found, c, lateBy, sh } = waysFor(origin, dest, fixed, clockNow);   // the shuttle too, while it runs
   const also = shuttleNote(origin.si !== undefined ? stop(origin.si) : origin, d, fixed || c, sh, lateBy ? [] : found.plans);
   if (found.walk !== undefined) {
-    parts.push(html`<div class="callout">${icon('info', 20)}<div><b>${found.walk ? `It's a ${walked(found.walk)} walk` : "You're there"}</b><div class="sub">${found.walk ? html`No bus to catch. <a href="${walkHref(d.lat, d.lon, name)}" target="_blank" rel="noopener">Walk there</a>` : spot ? 'This is the spot.' : 'This is the stop.'}</div></div></div>`);
+    const mins = footMins(e, found.walk), by = fixed && fixed.by ? `, leave by ${clockText(fixed.min - mins)}` : '';
+    parts.push(html`<div class="callout">${icon('info', 20)}<div><b>${found.walk ? `It's a ${mins} min walk${by}` : "You're there"}</b><div class="sub">${found.walk ? html`${walked(found.walk)}, no bus to catch. <a href="${walkHref(d.lat, d.lon, name)}" target="_blank" rel="noopener">Walk there</a>` : spot ? 'This is the spot.' : 'This is the stop.'}</div></div></div>`);
     return { html: parts.join(''), mount, title: 'Directions' };
   }
   if (!found.plans.length) return { html: parts.concat(noWay(e, to, hubBay, also)).join(''), mount, title: 'Directions', journey: noWayJourney(e, to, parts, hubBay, also) };
   // Directions are the map: the first way (or the one the address names) drawn, and this, the sheet under it (beside
   // it on a wide screen), with the ways as rows to draw another.
   if (lateBy) parts.push(tooLate(fixed));
+  parts.push(noneAfter(e, fixed, found.plans, clockNow));
   const J = pickPlan(found.plans, plan, e, c, fixed ? t : null);
   return { html: sheet(J, parts, c, !!fixed, also), mount, title: 'Directions', keepScroll: true, journey: J };
 }
+/** Minutes on foot the whole way, one at least. */
+const footMins = (e, d) => { const o = e.origin.si !== undefined ? stop(e.origin.si) : e.origin; return Math.max(1, walkMins(o.lat, o.lon, e.d.lat, e.d.lon) || Math.round(d * CORNERS / 75)); };
 /** Both ends of each walk of the way drawn, [lon, lat], as the map draws them (map.js drawJourney). */
 const footEnds = J => J.plans[J.i].legs.flatMap((l, k, all) => {
   if (l.kind !== 'walk') return [];
@@ -247,7 +274,7 @@ const footEnds = J => J.plans[J.i].legs.flatMap((l, k, all) => {
  *  distance (geo.js walkMins), and what the map's red is. */
 function sheet(J, head, clockNow, fixed = false, also = '') {
   const p0 = J.plans[0], P = J.plans[J.i];
-  const day = p0.day > 0 ? html`<div class="dayhead">${fixed ? fmtDay(p0.ymd, true) + ' · nothing more that day' : (p0.day === 1 ? 'Tomorrow, ' + fmtDay(p0.ymd) : fmtDay(p0.ymd, true)) + ' · nothing more today'}</div>` : '';
+  const day = p0.day > 0 && !fixed ? html`<div class="dayhead">${(p0.day === 1 ? 'Tomorrow, ' + fmtDay(p0.ymd) : fmtDay(p0.ymd, true)) + ' · nothing more today'}</div>` : '';
   const key = sigOf(P);
   const same = J.plans.map((p, k) => [p, k]).filter(([p, k]) => k !== J.i && sigOf(p) === key);
   const others = J.plans.map((p, k) => [p, k]).filter(([p, k]) => k !== J.i && sigOf(p) !== key);
@@ -259,7 +286,7 @@ function sheet(J, head, clockNow, fixed = false, also = '') {
   const rows = groups.size ? html`<div class="jrows" role="list">${[...groups.values()].map(g => planRow(g[0][0], J.hrefs[g[0][1]], g.slice(1), clockNow, fixed))}</div>` : '';
   return html`<div class="gohead">${head}${day}${also}${summary(P, J, clockNow, fixed)}${walkAll(J, P, clockNow)}</div>
     <div class="journeysheet legs">${timeline(P, J)}${later}${sortRow}${rows}</div>
-    ${P.legs.some(l => l.kind === 'walk' && l.mins >= 1) ? html`<div class="fine">Walking times are rough.${steepBy(footEnds(J)) ? ' Red on the map is steep ground.' : ''}</div>` : ''}`.s;
+    ${P.legs.some(l => l.kind === 'walk' && l.mins >= 1) ? html`<div class="fine">Walking times are rough.${steepBy(footEnds(J)) ? ' Red shading on the map is steep ground.' : ''}</div>` : ''}`.s;
 }
 /** A way's shape, for grouping: its rides, each by route and where it's boarded. The same shape at another time is the
  *  same way, later. */
@@ -372,7 +399,7 @@ export function journey({ to, from, at, t }, key, clockNow) {
     parts.push(tripRow(from, whenControl(fixed, clockNow)));
     return noWayJourney(e, to, parts, hubBay, also);
   }
-  if (J) { const { parts, from } = headOf(to, e, at, t); parts.push(tripRow(from, whenControl(fixed, clockNow))); if (lateBy) parts.push(tooLate(fixed)); J.sheet = () => sheet(J, parts, c, !!fixed, also); J.mount = el => mount(el, null, true); }
+  if (J) { const { parts, from } = headOf(to, e, at, t); parts.push(tripRow(from, whenControl(fixed, clockNow))); if (lateBy) parts.push(tooLate(fixed)); parts.push(noneAfter(e, fixed, found.plans, clockNow)); J.sheet = () => sheet(J, parts, c, !!fixed, also); J.mount = el => mount(el, null, true); }
   return J;
 }
 
@@ -532,7 +559,7 @@ function timeline(p, J) {
       if (prev && prev.kind === 'ride' && next && next.kind === 'ride') {   // the change, on foot
         const wait = next.on - prev.off, a = where(prev.to), b = where(next.from);
         const how = a.hub && b.hub && !next.u ? html`Walk ${walked(l.d)} to the bay for ${badge(next.r, 20)}` : l.d <= CROSS ? html`Cross the street to ${stopWords(next.from)}` : html`Walk ${walked(l.d)} to ${stopWords(next.from)}`;
-        out.push(tl(null, 'none', html`<div class="tl-change"><span class="eyebrow">Change · ${wait <= l.mins ? 'as you get there' : wait - l.mins <= 0 ? 'no time to spare' : `${wait - l.mins} min to spare`}</span><span class="name">${how}</span>${a.hub && b.hub ? '' : addrLine(next.from)}<span class="sub">${wait <= l.mins ? 'The next bus leaves as you get there' : `${wait} min until it leaves`}</span></div>`, 'change' + (within(prev.off, next.on) ? ' now' : ''), colour(next)));
+        out.push(tl(null, 'none', html`<div class="tl-change"><span class="eyebrow">Change · ${wait <= l.mins ? 'it leaves as you get there' : wait - l.mins <= 0 ? 'no time to spare' : `${wait - l.mins} min to spare`}</span><span class="name">${how}</span>${a.hub && b.hub ? '' : addrLine(next.from)}</div>`, 'change' + (within(prev.off, next.on) ? ' now' : ''), colour(next)));
         return;
       }
       if (l.to !== undefined && !prev) {   // from the start to the first stop
@@ -562,18 +589,18 @@ function timeline(p, J) {
       missed = html`<span class="sub missed">Missed it? ${n ? html`The next ${badge(n.r, 18)} leaves at <b>${clockText(n.min)}</b>` : 'No more today on this route'}</span>`;
     }
     // A shuttle at a time picked has no times, only its longest wait: be at the stop by a time, nothing claimed after.
-    out.push(tl(l.t.every ? null : l.on, 'on', html`<span class="name">${stopWords(l.from)}</span>${addrLine(l.from)}${l.t.every ? html`<span class="sub">Be at the stop by <b>${clockText(l.on)}</b></span>` : ''}
+    out.push(tl(l.t.every ? null : l.on, 'on', html`${standAt(l.from)}${l.t.every ? html`<span class="sub">Be at the stop by <b>${clockText(l.on)}</b></span>` : ''}
       <span class="tl-bus">${l.u ? chip(l.r, 28) : badge(l.r, 28)}<span>${toward(l)}</span>${l.u ? (l.t.every ? '' : liveMark('Estimated')) : l.t.live ? liveMark(liveWord(l.t)) : ''}</span>${on ? html`<span class="sub">${on}</span>` : ''}${missed}
       <span class="sub">${l.t.every ? `A bus at least every ${l.t.every} min · then ${Math.max(1, l.off - l.on - l.t.every)} min, ${l.n} ${l.n === 1 ? 'stop' : 'stops'}` : `Ride ${l.n} ${l.n === 1 ? 'stop' : 'stops'} · ${Math.max(1, l.off - l.on)} min`}</span>`, 'ride' + (within(l.on, l.off) ? ' now' : ''), colour(l)));
     // Getting off: the last walk, where there is one, said here; before a change, the change's own frame follows.
     const lastWalk = next && next.kind === 'walk' && !(p.legs[k + 2] && p.legs[k + 2].kind === 'ride') ? next : null;
-    out.push(tl(l.t.every ? null : l.off, next ? 'ring' : 'end', html`<span class="name">${next ? 'Get off at ' : ''}${stopWords(l.to)}</span>${addrLine(l.to)}${lastWalk ? html`<span class="sub">${icon('walk', 14)} Walk ${walked(lastWalk.d)} · about ${lastWalk.mins} min</span>` : ''}`,
+    out.push(tl(l.t.every ? null : l.off, next ? 'ring' : 'end', html`<span class="name">${next ? getOff(stopWords(l.to)) : stopWords(l.to)}</span>${addrLine(l.to)}${lastWalk ? html`<span class="sub">${icon('walk', 14)} Walk ${walked(lastWalk.d)} · about ${lastWalk.mins} min</span>` : ''}`,
       (next ? 'off' : 'end') + (lastWalk && within(l.off, p.arrive) ? ' now' : ''), next && next.kind === 'walk' && p.legs[k + 2] ? colour(p.legs[k + 2]) : next && next.kind === 'ride' ? colour(next) : ''));
   });
   // The end: where you're going, at the arrival, after the last walk.
   const lastLeg = p.legs[p.legs.length - 1];
   const atWorst = worstOf(p);
-  if (lastLeg.kind === 'walk') out.push(tl(atWorst ? null : p.arrive, 'end', html`<span class="name">${J ? J.destName : lastLeg.label || 'Where you’re going'}</span>${lastLeg.to !== undefined ? addrLine(lastLeg.to) : ''}${atWorst ? html`<span class="sub">There by <b>${clockText(p.arrive)}</b> at the latest</span>` : ''}`, 'end'));
+  if (lastLeg.kind === 'walk') out.push(tl(atWorst ? null : p.arrive, 'end', html`<span class="name">${J ? J.destName : lastLeg.label || 'Where you’re going'}</span>${lastLeg.to !== undefined && !(J && J.destName.startsWith((said(lastLeg.to) || {}).addr)) ? addrLine(lastLeg.to) : ''}${atWorst ? html`<span class="sub">There by <b>${clockText(p.arrive)}</b> at the latest</span>` : ''}`, 'end'));
   return html`<div class="tline">${out}</div>`;
 }
 /** Walking the whole way, beside the ways by bus: how long, how far; 'Quicker
@@ -592,11 +619,35 @@ function walkAll(J, P, c) {
 }
 /** A way with the shuttle at a time picked: its arrival the latest it could be, not a time it's due. */
 const worstOf = p => p.legs.some(l => l.kind === 'ride' && l.u && l.t.every);
-/** Where a bus is heading, in words: 'Toward L.R. Hospital', 'Around the loop'. */
+/** Which bus to get on, in words: 'Toward Richmond'; a loop by its name. One that goes round from the Transit Center and
+ *  back is the places on it, its badge beside them: 'Toward N Logan' read as the wrong way
+ *  to a rider leaving the hospital there. One begun out there and ending at the Center is toward the Center. */
 function toward(l) {
-  if (l.u) return 'Around the loop';
+  if (l.u) return U.routes[l.r].name;
   const h = headsign(l.t);
-  return /loop$/i.test(h) ? 'Around the loop' : /^to /i.test(h) ? 'Toward ' + h.slice(3) : h;
+  if (/loop$/i.test(h)) return h;
+  const st = tripStops(l.t.trip), te = tripEnd(l.t.trip), home = !!te && stop(te.si).hub, round = home && st.length && stop(st[0][1]).hub;
+  if (home && st.length && !round) return 'Toward ' + D.hub.name;
+  return /^to /i.test(h) ? (round ? '' : 'Toward ') + h.slice(3) : h;
+}
+/** Where to get on: the stop, a tap to its page and where it is on the map; its address; and the side of the street,
+ *  where there's a stop across it: 'East side of the street'. */
+function standAt(x) {
+  const h = said(x), side = isU(x) ? '' : streetSide(x);
+  return html`<a class="name tl-stop" href="${stopHref(x)}">${stopWords(x)}</a>${side || h && h.addr ? html`<span class="sub addr">${[h && h.addr, h && h.addr ? side : cap(side)].filter(Boolean).join(' · ')}</span>` : ''}`;
+}
+/** The side a stop's pole is on, from its place beside the stop across the road; only where the way its buses run says
+ *  the same (they keep right: northbound, the east side). '' where there's none across, or the two don't agree. */
+function streetSide(si) {
+  const s = stop(si);
+  // By its address first: one numbered east or west is on a street running that way, its sides north and south.
+  const runs = /^\d+ (n|s|e|w|north|south|east|west)\b/i.exec(s.name);
+  if (s.hub || !s.twin) return '';
+  const t = stop(s.twin[0]), q = sideWords(si, s.twin[0]).qa;
+  if (q === null || runs && /^[ew]/i.test(runs[1]) !== (q % 2 === 1)) return '';
+  const de = (s.lon - t.lon) * Math.cos(s.lat * Math.PI / 180), dn = s.lat - t.lat;
+  const [name, off] = [['east', de], ['south', -dn], ['west', -de], ['north', dn]][q];
+  return off * 111320 >= 5 ? name + ' side of the street' : '';
 }
 /** A stop in a leg's words: by the name its bus announces; a shuttle stop by its own; the Transit Center as itself. */
 function stopWords(x) {
@@ -705,11 +756,11 @@ function firstWay(e, clockNow) {
 /** The last way of the day, by the timetable: arriving by the end of the service day, the latest leaving (plan.js, as
  *  'Arrive by' asks). Worked out once a day for each way round: the timetable's, so it doesn't move with the feed. */
 const lastKept = new Map();
-function lastWay(e, ymd) {
-  const k = [ymd, JSON.stringify(e.origin), JSON.stringify(e.dest)].join('|');
+function lastWay(e, ymd, sh = null) {
+  const k = [sh ? 'u' : '', ymd, JSON.stringify(e.origin), JSON.stringify(e.dest)].join('|');
   if (!lastKept.has(k)) {
     if (lastKept.size > 4 * CAP) lastKept.clear();   // each trip's two ways round, and room for the day after
-    const f = journeys(e.origin, e.dest, { ymd, dow: dayFrom(ymd).dow, min: 0, sec: 0 }, 8, null, false, 48 * 60 - 1);
+    const f = journeys(e.origin, e.dest, { ymd, dow: dayFrom(ymd).dow, min: 0, sec: 0 }, 8, sh, false, 48 * 60 - 1);
     lastKept.set(k, (f.plans || [])[0] || null);
   }
   return lastKept.get(k);
@@ -765,7 +816,7 @@ const backWords = w => !w.back ? '' : w.back === 'none' ? 'Nothing more today' :
 function wayBody(w, clockNow) {
   const { found, P } = w;
   if (w.failed) return html`<span class="sub">Tap for the ways there</span>`;
-  if (found.walk !== undefined) return html`<span class="tw-none">${found.walk ? `It's a ${walked(found.walk)} walk` : "You're there"}</span><span class="sub">No bus to catch</span>`;
+  if (found.walk !== undefined) return html`<span class="tw-none">${found.walk ? `It's a ${footMins(w.e, found.walk)} min walk` : "You're there"}</span><span class="sub">No bus to catch</span>`;
   if (!P) return html`<span class="tw-none">No way there by bus</span><span class="sub">No bus connects these two in the next week</span>`;
   const note = lastWords(w, clockNow);
   return html`${sumOf(P, clockNow, false, 26)}${note ? html`<span class="sub tw-last">${note}</span>` : ''}`;
@@ -823,6 +874,27 @@ function mount(el, _app, inCard = false) {
     q.delete('plan'); if (c.getAttribute('aria-pressed') !== 'true') q.set('sort', 'walk'); else q.delete('sort');
     replaceTo(path + (q.toString() ? '?' + q.toString() : ''));   // in place, the entry's state kept (ui.js), as below
   };
+  // An end typed: what it finds, as it's typed, in place of the other ways of saying it. On a phone's card, the card
+  // opened out and the box brought to its top, so the keyboard doesn't cover what's found.
+  const find = el.querySelector('.sp-find');
+  if (find) {
+    const box = find.querySelector('input'), found = el.querySelector('.sp-found'), ways = el.querySelector('.sp-ways');
+    if (box !== document.activeElement && box.value !== endQ) box.value = endQ;   // a redraw leaves an input's words alone
+    let wait;
+    const show = () => {
+      endQ = box.value.trim();
+      found.innerHTML = endQ ? pickList(endQ, { [find.dataset.end]: find.dataset.key }, timeTail()) : '';
+      ways.hidden = !!endQ;
+    };
+    box.oninput = () => { clearTimeout(wait); wait = setTimeout(show, 120); };
+    find.onsubmit = ev => { ev.preventDefault(); clearTimeout(wait); show(); box.blur(); };
+    box.onfocus = () => {
+      loadTowns();
+      if (!inCard) return;
+      el.classList.remove('peek'); delete el.dataset.tall;
+      requestAnimationFrame(() => { el.scrollTop += find.getBoundingClientRect().top - el.getBoundingClientRect().top - 12; });
+    };
+  }
   // Where I am: the phone asked for its fix now, and the directions from it (the time picked kept).
   const b = el.querySelector('#go-near');
   if (b) b.onclick = () => nearMe(g => {
@@ -842,7 +914,12 @@ function mount(el, _app, inCard = false) {
   const setPick = on => { pickOpen = on; if (pick) pick.hidden = !on; if (w) w.setAttribute('aria-expanded', String(on)); };
   if (fb && fa) fb.onclick = () => { const on = fa.hidden; setFrom(on); if (on) { setPick(false); if (!fa.firstElementChild) window.dispatchEvent(new HashChangeEvent('hashchange')); } };   // opened empty: drawn with the picker in
   if (w && pick) w.onclick = () => { const on = pick.hidden; setPick(on); if (on) setFrom(false); };
-  for (const b of el.querySelectorAll('.whenrow [data-by]')) b.onclick = () => { pickBy = b.dataset.by === '1'; for (const x of el.querySelectorAll('.whenrow [data-by]')) x.setAttribute('aria-pressed', String(x === b)); if (pickBy && pick && pick.hidden) { setPick(true); setFrom(false); } };
+  for (const b of el.querySelectorAll('.whenrow [data-by]')) b.onclick = () => { pickBy = b.dataset.by === '1'; for (const x of el.querySelectorAll('.whenrow [data-by]')) x.setAttribute('aria-pressed', String(x === b)); 
+    // A time already picked: the same time, the other way of asking, at once (it waited for Set, 'Arrive by 8:45' over
+    // the ways leaving then).
+    const c = leaveAt(new URLSearchParams(location.hash.split('?')[1] || '').get('t'), now());
+    if (c) { if (c.by !== pickBy) replaceTo(hashWith((pickBy ? 'a' : '') + c.ymd + '-' + String(Math.floor(c.min / 60)).padStart(2, '0') + String(c.min % 60).padStart(2, '0'))); return; }
+    if (pickBy && pick && pick.hidden) { setPick(true); setFrom(false); } };
   const set = el.querySelector('#go-set');
   if (set) set.onclick = () => {
     const d = el.querySelector('#go-date').value.replace(/-/g, ''), tm = el.querySelector('#go-time').value.replace(':', '');

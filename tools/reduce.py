@@ -16,6 +16,10 @@ ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', '
 ap.add_argument('--tag', default='cvtd')
 a = ap.parse_args()
 H = json.load(open(a.hints))
+def spelled(x):
+    """Initials few riders know, in full (hints' spelled): 'Across from MLMS', the middle school."""
+    for k, v in H.get('spelled', {}).items(): x = re.sub(r'\b' + re.escape(k) + r'\b', v, x)
+    return x
 z = zipfile.ZipFile(a.gtfs)
 
 def table(name, required=True):
@@ -51,7 +55,7 @@ for r in raw_routes:
     route_idx[r['route_id']] = len(routes)
     long = H.get('route_names', {}).get(r['route_long_name'], r['route_long_name'])
     routes.append({
-        'id': r['route_id'], 'short': r['route_short_name'], 'long': long, 'desc': r.get('route_desc', '').strip(),
+        'id': r['route_id'], 'short': r['route_short_name'], 'long': long, 'desc': spelled(r.get('route_desc', '').strip()),
         'color': (r.get('route_color') or '888888').upper(), 'text': (r.get('route_text_color') or '000000').upper(),
         'dirs': dirs.get(r['route_id'], ['', '']), **({'kept': kept[r['route_id']]} if r['route_id'] in kept else {}),
     })
@@ -109,10 +113,11 @@ def landmark(desc, name, town=''):
     if d.count('(') > d.count(')'): d += ')'   # 'Tabernacle (Back)' with its stamp cut off after it
     while d.count(')') > d.count('(') and ')' in d:   # a stray close, 'Mountain America & Costco)': dropped, the last first
         i = d.rindex(')'); d = (d[:i] + d[i + 1:]).strip()
+    if re.fullmatch(r'\([^()]*\)', d): d = d[1:-1]   # '(Macey\'s)', all of it in brackets
     if not d or re.fullmatch(r'(temp stop|timepoint|intermodal transit center)', d, re.I): return ''
     plain = lambda x: re.sub(r'\W', '', x).lower()
     if plain(d) in (plain(name), plain(town)): return ''   # the address or the town again says nothing
-    return d
+    return spelled(d)
 
 raw_stops = table('stops.txt')
 stops, stop_idx = [], {}

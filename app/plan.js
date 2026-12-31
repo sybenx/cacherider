@@ -241,16 +241,21 @@ function journeys0(origin, dest, clockNow, days, sh, live, by) {
   // Arriving by a minute (`by`) on clockNow's day, leaving no earlier than clockNow: that day only, the ways that get
   // there by then, the latest leaving first; the last few buses before it from each first stop, however early (a
   // route that runs mornings and evenings). Nothing among those (a connection that only runs mornings): the few before
-  // them, and so on back through the day.
+  // them, and so on back through the day. Not done at the first way found: another stop near the start may have its own
+  // still to be reached, leaving later (from USU to Smithfield, the last way home was given as 6:38, the 15's at 7:03
+  // past a run of loops that go nowhere by then), so on till no stop has a bus left that could leave after it.
   if (by !== null) {
     if (!servicesOn(clockNow.ymd).size) return { plans: [] };
     const upto = new Map(starts.filter(st => !at.has(st.si)).map(st => [st.si, by - st.walk])), memo = dayMemo();
+    const walks = new Map(starts.map(st => [st.si, st.walk]));
+    let plans = [];
     while (upto.size) {
-      const plans = search(starts, wanted, at, spot ? d : dest, clockNow.ymd, clockNow.min, live, 0, by, upto, o, foot, memo);
-      if (plans.walked) return { walk: apart, plans: [] };
-      if (plans.length) return { plans };
+      const more = search(starts, wanted, at, spot ? d : dest, clockNow.ymd, clockNow.min, live, 0, by, upto, o, foot, memo);
+      if (more.walked && !plans.length) return { walk: apart, plans: [] };
+      if (more.length) plans = plans.length ? keepBest([...plans, ...more], true) : more;
+      if (plans.length) for (const [si, m] of upto) if (m - walks.get(si) <= plans[0].leave) upto.delete(si);
     }
-    return { plans: [] };
+    return { plans };
   }
   for (let day = 0; day < days; day++) {
     const ymd = dayFrom(clockNow.ymd, day).ymd;
@@ -395,12 +400,17 @@ function search(starts, wanted, at, dest, ymd, min0, live, day, by, upto, from, 
     if (foot <= long && (foot < p.walk + WALK_LESS || 2 * foot <= long + p.walk)) found.splice(i, 1);
   }
   if (had && !found.length) return Object.assign([], { walked: true });
+  return keepBest(found, by !== null);
+}
+/** The ways worth offering of those found: none that another beats on leaving, arriving and walking all at once, eight at
+ *  most; the latest leaving first where they're to arrive by a time, else the soonest there. */
+function keepBest(found, by) {
   found.sort((a, b) => b.leave - a.leave || a.arrive - b.arrive || a.walk - b.walk || a.changes - b.changes);
   const kept = [];
   for (const p of found) {
     if (!kept.some(q => q.leave >= p.leave && q.arrive <= p.arrive && q.walk < p.walk + WALK_LESS && (q.arrive < p.arrive || q.changes <= p.changes))) kept.push(p);
   }
-  if (by !== null) kept.sort((a, b) => b.leave - a.leave || a.arrive - b.arrive || a.walk - b.walk);
+  if (by) kept.sort((a, b) => b.leave - a.leave || a.arrive - b.arrive || a.walk - b.walk);
   else kept.sort((a, b) => a.arrive - b.arrive || a.walk - b.walk || a.changes - b.changes);
   return kept.slice(0, 8);   // plenty to choose from: the rider knows the hills and the roads
 }

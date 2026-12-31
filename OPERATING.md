@@ -27,3 +27,9 @@ tests' is in `~/cacherider-smoke`; it can be deleted and the next run puts it ba
 **A stop CVTD's feed has in the wrong place:** the nightly job looks for one (`tools/pins.py`), puts it where
 OpenStreetMap or our last timetable had it, and the app says so. The night's commit and its GitHub warning name the
 stop. It clears by itself once the feed is right. To check a feed by hand: `python3 tools/pins.py feed.zip fixed.zip`.
+
+**Walks** (a fresh person trying a trip, on a headless phone on the mini): copy the site with
+`rsync -az --delete --exclude .git --exclude android --exclude tools/smoke/node_modules ./ mini:walk/cr/site/` and
+`rsync -az tools/walk/ mini:walk/cr/`, then `ssh mini 'zsh ~/walk/cr/up.sh 1 ~/walk/cr/runs/w1 41.742 -111.820'`
+(phone 1 with a location; `off` for none), drive it with `ssh mini '~/walk/cr/p1 shot'` (or `page`, `press N`, `tap X Y`, …),
+and stop everything with `ssh mini 'zsh ~/walk/cr/down.sh'`. Past rounds are in `docs/walks`.
