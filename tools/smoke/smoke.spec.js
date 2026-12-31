@@ -1509,14 +1509,14 @@ test('POOL ends with the buses on a day they end early', PHONE, async ({ page })
 // of the same names go round again (31 Dec 2026: the 7:01 PM end was shown at 7:26, a lap on).
 test('a trip name two calendars run differently: each day its own stops and end, and the live feed\'s name read as the day\'s', async ({ page }) => {
   await page.route(/^https:\/\/live\.cacherider\.com\//, r => r.abort());
-  await page.route('**/data/cvtd.json', async r => {   // tomorrow a calendar of its own, one trip of the busiest cut short
+  await page.route('**/data/cvtd.json', async r => {   // a day with a calendar of its own, its one trip cut short
     const res = await r.fetch(), j = await res.json();
     const ti = j.trips.length - 1, at = [];
     for (const [si, per] of Object.entries(j.times)) for (const [sv, rows] of Object.entries(per)) for (const x of rows) if (x[4] === ti && !sv.includes('~')) at.push([x, si]);
     at.sort((a, b) => a[0][0] - b[0][0]);
     const [cut, end] = [at[0], at[1]];
     j.services.push({ id: 'cut', days: [0, 0, 0, 0, 0, 0, 0], start: '20300101', end: '20300101', desc: 'cut' });
-    j.exceptions.push(['20300101', 'cut', 1]);
+    j.exceptions.push(['20300101', 'cut', 1], ...j.services.filter(x => x.id !== 'cut').map(x => ['20300101', x.id, 2]));   // the only calendar that day
     (j.times[cut[1]].cut ||= []).push([...cut[0].slice(0, 4), j.trips.length]);
     j.trips.push(j.trips[ti]); j.ends.push(+end[1], end[0][0]);
     await r.fulfill({ response: res, json: j });
